@@ -59,7 +59,7 @@ export interface EditMesModalProps {
     motivo?: string;
     data?: string;
   }) => Promise<void> | void;
-  onEditExtra?: (index: number, origem: string, valor: number, pessoaId?: string, tipo?: "aporte" | "retirada", data?: string) => Promise<void> | void;
+  onEditExtra?: (index: number, origem: string, valor: number, pessoaId?: string | null, tipo?: "aporte" | "retirada", data?: string) => Promise<void> | void;
   onDeleteExtra: (index: number) => Promise<void> | void;
   onRevertExtra?: (index: number) => Promise<void> | void;
   onSaveAcumulado: (novosSaldos: Record<string, number>) => Promise<void> | void;
@@ -139,8 +139,8 @@ export function EditMesModal({
   const totalExtrasAtual = extrasDoMes
     .filter(e => !e.revertido)
     .reduce((sum, e) => {
-      const isRet = String(e.tipo || "").toLowerCase() === "retirada";
-      return sum + (isRet ? -Number(e.valor || 0) : Number(e.valor || 0));
+      const isRet = String(e.tipo || "").toLowerCase() === "retirada" || Number(e.valor) < 0;
+      return sum + (isRet ? -Math.abs(Number(e.valor || 0)) : Number(e.valor || 0));
     }, 0);
   const totalAporteMesPrevisto = totalAportesDraft + totalExtrasAtual;
 
@@ -177,10 +177,10 @@ export function EditMesModal({
 
   const startEditExtra = (extra: EditMesModalExtraItem) => {
     setEditingExtraIndex(extra.index);
-    const isRet = String(extra.tipo || "").toLowerCase() === "retirada";
+    const isRet = String(extra.tipo || "").toLowerCase() === "retirada" || Number(extra.valor) < 0;
     setNovoExtraTipo(isRet ? "retirada" : "aporte");
     setNovoExtraPessoa(extra.pessoaId || "conjunto");
-    setNovoExtraValor(Number(extra.valor));
+    setNovoExtraValor(Math.abs(Number(extra.valor)));
 
     const isPredefined = isRet
       ? MOTIVOS_RETIRADA_PREDEFINIDOS.includes(extra.motivo || extra.origem)
@@ -197,10 +197,12 @@ export function EditMesModal({
     }
 
     if (extra.data) {
-      const parts = extra.data.split("-");
-      const day = parseInt(parts[2] || parts[0], 10);
-      if (day === 1 || day === 5 || day === 20) setNovoExtraDia(day);
-      else setNovoExtraDia(5);
+      const dateOnly = extra.data.split("T")[0];
+      const parts = dateOnly.split("-");
+      const day = parseInt(parts[2] || "", 10);
+      if (!isNaN(day) && day >= 1 && day <= 31) {
+        setNovoExtraDia(day);
+      }
     }
   };
 
@@ -218,7 +220,11 @@ export function EditMesModal({
     const dataReferenciaStr = data ? data.split("T")[0] : "";
     const parts = dataReferenciaStr.split("-");
     const anoMes = parts.length >= 2 ? `${parts[0]}-${parts[1]}` : "";
-    const diaPad = String(novoExtraDia).padStart(2, "0");
+    const maxDiasNoMes = parts.length >= 2
+      ? new Date(Date.UTC(Number(parts[0]), Number(parts[1]), 0)).getUTCDate()
+      : 31;
+    const diaClamped = Math.min(Math.max(1, novoExtraDia || 1), maxDiasNoMes);
+    const diaPad = String(diaClamped).padStart(2, "0");
     const dataFinal = anoMes ? `${anoMes}-${diaPad}` : undefined;
 
     const origemFinal = novoExtraTipo === "retirada"
@@ -234,7 +240,7 @@ export function EditMesModal({
           editingExtraIndex,
           origemFinal,
           valorNum,
-          pessoaIdFinal || undefined,
+          pessoaIdFinal,
           novoExtraTipo,
           dataFinal
         );
@@ -460,7 +466,7 @@ export function EditMesModal({
                   </span>
                   <div className="space-y-2 max-h-48 overflow-y-auto custom-scrollbar pr-0.5">
                     {extrasDoMes.map((extra) => {
-                      const isRetirada = String(extra.tipo || "").toLowerCase() === "retirada";
+                      const isRetirada = String(extra.tipo || "").toLowerCase() === "retirada" || Number(extra.valor) < 0;
                       const isRevertido = !!extra.revertido;
                       return (
                         <div
@@ -501,7 +507,7 @@ export function EditMesModal({
                             <span className={`font-bold num text-sm ${
                               isRetirada ? "text-destructive" : "text-success"
                             }`}>
-                              {isRetirada ? "-" : "+"}{brl(Number(extra.valor))}
+                              {isRetirada ? "-" : "+"}{brl(Math.abs(Number(extra.valor)))}
                             </span>
                             <div className="flex items-center gap-1">
                               <button
@@ -680,7 +686,7 @@ export function EditMesModal({
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                   <div className="space-y-1.5">
                     <label className="text-xs font-medium text-muted-foreground">Dia do Mês</label>
-                    <div className="grid grid-cols-3 gap-1.5">
+                    <div className="grid grid-cols-4 gap-1.5">
                       {[1, 5, 20].map((d) => (
                         <button
                           key={d}
@@ -695,6 +701,21 @@ export function EditMesModal({
                           Dia {d}
                         </button>
                       ))}
+                      <input
+                        type="number"
+                        min={1}
+                        max={31}
+                        value={novoExtraDia}
+                        onChange={(e) => {
+                          const parsed = parseInt(e.target.value, 10);
+                          if (!isNaN(parsed)) {
+                            setNovoExtraDia(Math.min(31, Math.max(1, parsed)));
+                          }
+                        }}
+                        aria-label="Dia personalizado"
+                        title="Outro dia do mês (1 a 31)"
+                        className="h-10 w-full rounded-xl border border-border bg-background px-2 text-center text-xs font-semibold text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"
+                      />
                     </div>
                   </div>
 

@@ -23,7 +23,7 @@ namespace ImovPlan.Infrastructure.Repositories
             if (string.IsNullOrEmpty(id) || !ObjectId.TryParse(id, out _))
                 return null;
 
-            return await _context.Participantes.FirstOrDefaultAsync(p => p.Id == id);
+            return await _context.Participantes.AsNoTracking().FirstOrDefaultAsync(p => p.Id == id);
         }
 
         public async Task<IEnumerable<Participante>> GetByPlanejamentoIdAsync(string planejamentoId)
@@ -32,6 +32,7 @@ namespace ImovPlan.Infrastructure.Repositories
                 return Enumerable.Empty<Participante>();
 
             return await _context.Participantes
+                .AsNoTracking()
                 .Where(p => p.PlanejamentoId == planejamentoId)
                 .ToListAsync();
         }
@@ -73,7 +74,13 @@ namespace ImovPlan.Infrastructure.Repositories
                     }
                     else
                     {
-                        existing.PatrimonioInicial = participante.PatrimonioInicial;
+                        existing.PatrimonioInicial = new PatrimonioInicial
+                        {
+                            Valor = participante.PatrimonioInicial.Valor,
+                            Fonte = participante.PatrimonioInicial.Fonte,
+                            TipoInvestimento = participante.PatrimonioInicial.TipoInvestimento,
+                            RegistradoEm = participante.PatrimonioInicial.RegistradoEm
+                        };
                     }
                 }
                 else

@@ -1,8 +1,8 @@
 "use client";
 
-import { useMemo, useState, useEffect, Suspense } from "react";
+import { useMemo, useState, useEffect, useRef, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { usePlanLogic } from "@/hooks/usePlanLogic";;
+import { usePlanLogic } from "@/hooks/usePlanLogic";
 import { Button } from "@/components/ui/button";
 import { MoneyInput } from "@/components/MoneyInput";
 import { ArrowLeft, ArrowRight, ChevronLeft, ChevronRight, Check } from "lucide-react";
@@ -21,36 +21,35 @@ function LancarAporteContent() {
     mesesConcluidos,
     setMesesConcluidos,
     salvarPlano,
+    calcularBackend,
     backendData,
     calculating,
   } = usePlanLogic();
 
   const detalhes = useMemo(() => backendData?.detalhesMensais ?? [], [backendData?.detalhesMensais]);
+  const maxMes = detalhes.length ? detalhes[detalhes.length - 1].mes : 1;
 
   // Mês sugerido: o primeiro que ainda não foi marcado como concluído (ignorando o mês 0 / início)
   const mesSugerido = useMemo(() => {
     if (mesQuery) {
       const q = parseInt(mesQuery, 10);
-      if (!isNaN(q) && q >= 1) return q;
+      if (!isNaN(q) && q >= 1) {
+        return detalhes.length > 0 ? Math.min(q, maxMes) : q;
+      }
     }
     const concluidos = new Set(mesesConcluidos);
     const candidato = detalhes.find((d) => d.mes > 0 && !concluidos.has(d.mes));
-    return candidato?.mes ?? (detalhes.length ? detalhes[detalhes.length - 1].mes : 1);
-  }, [detalhes, mesesConcluidos, mesQuery]);
+    return candidato?.mes ?? (detalhes.length ? maxMes : 1);
+  }, [detalhes, mesesConcluidos, mesQuery, maxMes]);
 
-  const [mesAtual, setMesAtual] = useState<number | null>(() => mesSugerido);
-  useEffect(() => {
-    if (mesAtual !== null || !detalhes.length) return;
-    const timer = window.setTimeout(() => setMesAtual(mesSugerido), 0);
-    return () => window.clearTimeout(timer);
-  }, [mesSugerido, mesAtual, detalhes.length]);
+  const [mesAtual, setMesAtual] = useState<number | null>(null);
+  const mesEfetivo = mesAtual !== null ? Math.min(Math.max(1, mesAtual), maxMes) : mesSugerido;
 
   const [saving, setSaving] = useState(false);
-  const [metaAntes, setMetaAntes] = useState<string | null>(null);
   const [metaDepois, setMetaDepois] = useState<{ data: string; mesmoMes: boolean } | null>(null);
+  const lastMesRef = useRef<number | null>(null);
 
-  const linhaMes = detalhes.find((d) => d.mes === mesAtual);
-  const maxMes = detalhes.length ? detalhes[detalhes.length - 1].mes : 1;
+  const linhaMes = detalhes.find((d) => d.mes === mesEfetivo);
 
   const [valores, setValores] = useState<Record<string, number>>({});
 
@@ -61,35 +60,18 @@ function LancarAporteContent() {
       const doMes = linhaMes.participantes?.find((pp) => pp.participanteId === p.id);
       iniciais[p.id] = (doMes?.aporteMensal ?? Number(p.aporte_mensal)) || 0;
     });
+    const mesChanged = lastMesRef.current !== mesEfetivo;
+    lastMesRef.current = mesEfetivo;
     const timer = window.setTimeout(() => {
       setValores(iniciais);
-      setMetaDepois(null);
-    }, 0);
-    return () => window.clearTimeout(timer);
-  }, [mesAtual, linhaMes, pessoas]);
-
-  useEffect(() => {
-    if (metaAntes === null || calculating) return;
-    const depois = backendData?.dataPrevistaAlvo ?? null;
-    if (!depois) return;
-
-    const timer = window.setTimeout(() => {
-      if (depois !== metaAntes) {
-        setMetaDepois({ data: depois, mesmoMes: false });
-        toast.success(
-          `Meta ajustada: prevista agora para ${new Date(depois).toLocaleDateString("pt-BR", { month: "long", year: "numeric", timeZone: "UTC" })}`,
-          { id: "ajuste-meta" }
-        );
-      } else {
-        setMetaDepois({ data: depois, mesmoMes: true });
-        toast.success("Sem impacto na data da meta", { id: "ajuste-meta" });
+      if (mesChanged) {
+        setMetaDepois(null);
       }
-      setMetaAntes(null);
     }, 0);
     return () => window.clearTimeout(timer);
-  }, [backendData?.dataPrevistaAlvo, calculating, metaAntes]);
+  }, [mesEfetivo, linhaMes, pessoas]);
 
-  if (!detalhes.length || mesAtual === null) {
+  if (!detalhes.length) {
     return (
       <div className="max-w-screen-sm mx-auto px-4 py-10 text-center text-muted-foreground flex flex-col items-center gap-4">
         <div className="w-8 h-8 border-4 border-muted-foreground/30 border-t-muted-foreground rounded-full animate-spin"></div>
@@ -107,12 +89,13 @@ function LancarAporteContent() {
     );
   }
 
-  const jaConcluido = mesesConcluidos.includes(mesAtual);
+  const jaConcluido = mesesConcluidos.includes(mesEfetivo);
   const total = pessoas.reduce((s, p) => s + (valores[p.id] ?? 0), 0);
 
   const confirmar = async () => {
+    if (!linhaMes) return;
     setSaving(true);
-    setMetaAntes(backendData?.dataPrevistaAlvo ?? null);
+    const dataAntes = backendData?.dataPrevistaAlvo ?? null;
 
     try {
       const novoEstado = { ...aportesRegularesEditadosPorPessoa };
@@ -121,34 +104,52 @@ function LancarAporteContent() {
         const editado = { ...(novoEstado[p.id] || {}) };
         const val = valores[p.id] ?? 0;
         if (val === planejado) {
-          delete editado[mesAtual];
+          delete editado[mesEfetivo];
         } else {
-          editado[mesAtual] = val;
+          editado[mesEfetivo] = val;
         }
         novoEstado[p.id] = editado;
       });
 
-      const novosMesesConcluidos = mesesConcluidos.includes(mesAtual)
+      const novosMesesConcluidos = mesesConcluidos.includes(mesEfetivo)
         ? mesesConcluidos
-        : [...mesesConcluidos, mesAtual];
+        : [...mesesConcluidos, mesEfetivo];
 
       setAportesRegularesEditadosPorPessoa(novoEstado);
       setMesesConcluidos(novosMesesConcluidos);
 
-      await salvarPlano({
+      const savedId = await salvarPlano({
         aportesRegularesEditadosPorPessoa: novoEstado,
         mesesConcluidos: novosMesesConcluidos,
       });
 
-      toast.success(`Aporte de ${mesLabel(linhaMes!.dataReferencia)} salvo`);
-
-      // O recálculo no backend roda com debounce (~1.2s) assim que o draft muda.
-      // Avisamos o usuário e comparamos a data prevista assim que ela mudar.
+      toast.success(`Aporte de ${mesLabel(linhaMes.dataReferencia)} salvo`);
       toast.loading("Ajustando a previsão da meta...", { id: "ajuste-meta" });
+
+      const res = await calcularBackend(savedId || undefined, {
+        aportesRegularesEditadosPorPessoa: novoEstado,
+        mesesConcluidos: novosMesesConcluidos,
+      });
+
+      const dataDepois = res?.dataPrevistaAlvo ?? null;
+      if (dataDepois) {
+        const mesmoMes = dataAntes === dataDepois;
+        setMetaDepois({ data: dataDepois, mesmoMes });
+        if (!mesmoMes) {
+          toast.success(
+            `Meta ajustada: prevista agora para ${new Date(dataDepois).toLocaleDateString("pt-BR", { month: "long", year: "numeric", timeZone: "UTC" })}`,
+            { id: "ajuste-meta" }
+          );
+        } else {
+          toast.success("Sem impacto na data da meta", { id: "ajuste-meta" });
+        }
+      } else {
+        toast.dismiss("ajuste-meta");
+      }
     } catch (e) {
       console.error(e);
+      toast.dismiss("ajuste-meta");
       toast.error("Erro ao salvar aporte");
-      setMetaAntes(null);
     } finally {
       setSaving(false);
     }
@@ -172,8 +173,8 @@ function LancarAporteContent() {
 
       <div className="flex items-center gap-2">
         <button
-          onClick={() => setMesAtual((m) => Math.max(1, (m ?? 1) - 1))}
-          disabled={mesAtual <= 1}
+          onClick={() => setMesAtual(Math.max(1, mesEfetivo - 1))}
+          disabled={mesEfetivo <= 1}
           className="w-10 h-10 rounded-xl border border-border flex items-center justify-center disabled:opacity-30 hover:bg-secondary/50 transition-colors"
         >
           <ChevronLeft className="w-5 h-5" />
@@ -187,8 +188,8 @@ function LancarAporteContent() {
           )}
         </div>
         <button
-          onClick={() => setMesAtual((m) => Math.min(maxMes, (m ?? 1) + 1))}
-          disabled={mesAtual >= maxMes}
+          onClick={() => setMesAtual(Math.min(maxMes, mesEfetivo + 1))}
+          disabled={mesEfetivo >= maxMes}
           className="w-10 h-10 rounded-xl border border-border flex items-center justify-center disabled:opacity-30 hover:bg-secondary/50 transition-colors"
         >
           <ChevronRight className="w-5 h-5" />

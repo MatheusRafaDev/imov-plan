@@ -2,12 +2,27 @@ export function parseBackendDate(value: string | Date | null | undefined): Date 
   if (!value) return null;
   if (value instanceof Date) return Number.isNaN(value.getTime()) ? null : value;
 
-  const dateOnly = value.match(/^\d{4}-\d{2}-\d{2}$/) ? `${value}T12:00:00` : value;
-  const parsed = new Date(dateOnly);
+  const isoMatch = value.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (isoMatch) {
+    const year = parseInt(isoMatch[1], 10);
+    const month = parseInt(isoMatch[2], 10) - 1;
+    const day = parseInt(isoMatch[3], 10);
+    const parsed = new Date(year, month, day, 12, 0, 0);
+    return Number.isNaN(parsed.getTime()) ? null : parsed;
+  }
+
+  const parsed = new Date(value);
   return Number.isNaN(parsed.getTime()) ? null : parsed;
 }
 
 export function toLocalDateIso(value: string | Date | null | undefined): string | null {
+  if (!value) return null;
+  if (typeof value === "string") {
+    const isoMatch = value.match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (isoMatch) {
+      return `${isoMatch[1]}-${isoMatch[2]}-${isoMatch[3]}`;
+    }
+  }
   const parsed = parseBackendDate(value);
   if (!parsed) return null;
 

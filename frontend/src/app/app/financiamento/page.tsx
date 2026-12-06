@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { usePlanLogic } from "@/hooks/usePlanLogic";;
+import { usePlanLogic } from "@/hooks/usePlanLogic";
 import { Card } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
@@ -16,20 +16,55 @@ export default function FinanciamentoPage() {
   const router = useRouter();
   const { objetivo, bancoEscolhido } = usePlanLogic();
 
-  const [form, setForm] = useState<{valorFinanciado: number | ""; taxaAnual: number | ""; prazoMeses: number | ""}>({
-    valorFinanciado: (objetivo?.valorImovel || 500000) - (objetivo?.valorImovel && objetivo?.percentualEntrada ? objetivo.valorImovel * (objetivo.percentualEntrada / 100) : 100000),
-    taxaAnual: bancoEscolhido?.taxa ?? 9.5,
-    prazoMeses: objetivo?.prazoMaxMeses || 360,
-  });
+  const defaultValorFinanciado =
+    (objetivo?.valorImovel || 500000) -
+    (objetivo?.valorImovel && objetivo?.percentualEntrada != null
+      ? objetivo.valorImovel * (objetivo.percentualEntrada / 100)
+      : 100000);
+  const defaultTaxaAnual = bancoEscolhido?.taxa ?? 9.5;
+
+  const [overrides, setOverrides] = useState<{
+    valorFinanciado?: number | "";
+    taxaAnual?: number | "";
+    prazoMeses?: number | "";
+  }>({});
+
+  const form = {
+    valorFinanciado:
+      overrides.valorFinanciado !== undefined ? overrides.valorFinanciado : defaultValorFinanciado,
+    taxaAnual: overrides.taxaAnual !== undefined ? overrides.taxaAnual : defaultTaxaAnual,
+    prazoMeses: overrides.prazoMeses !== undefined ? overrides.prazoMeses : 360,
+  };
 
   const [resultado, setResultado] = useState<any>(null);
   const [loading, setLoading] = useState(false);
   const [sistemaAtivo, setSistemaAtivo] = useState<"sac" | "price">("sac");
 
   const simular = async () => {
+    const valorFinanciado = Number(form.valorFinanciado);
+    const taxaAnual = Number(form.taxaAnual);
+    const prazoMeses = Number(form.prazoMeses);
+
+    if (!valorFinanciado || valorFinanciado <= 0) {
+      toast.error("Informe um valor financiado maior que zero.");
+      return;
+    }
+    if (!taxaAnual || taxaAnual <= 0) {
+      toast.error("Informe uma taxa de juros anual maior que zero.");
+      return;
+    }
+    if (!prazoMeses || prazoMeses < 1 || prazoMeses > 1200) {
+      toast.error("Informe um prazo entre 1 e 1200 meses.");
+      return;
+    }
+
     setLoading(true);
     try {
-      const data = await FinanciamentoService.simular(form);
+      const data = await FinanciamentoService.simular({
+        valorFinanciado,
+        taxaAnual,
+        prazoMeses,
+      });
       setResultado(data);
     } catch {
       toast.error("Erro ao simular financiamento");
@@ -60,15 +95,15 @@ export default function FinanciamentoPage() {
         <Card className="md:col-span-1 p-6 space-y-4 shadow-soft">
           <div className="space-y-2">
             <Label>Valor Financiado</Label>
-            <MoneyInput variant="money" min={0} max={100000000} value={form.valorFinanciado} onChange={(v) => setForm({ ...form, valorFinanciado: v })} />
+            <MoneyInput variant="money" min={0} max={100000000} value={form.valorFinanciado} onChange={(v) => setOverrides((prev) => ({ ...prev, valorFinanciado: v }))} />
           </div>
           <div>
             <Label>Taxa de Juros a.a. (%)</Label>
-            <MoneyInput variant="percent" min={1} max={30} value={form.taxaAnual} onChange={(v) => setForm({ ...form, taxaAnual: v })} />
+            <MoneyInput variant="percent" min={1} max={30} value={form.taxaAnual} onChange={(v) => setOverrides((prev) => ({ ...prev, taxaAnual: v }))} />
           </div>
           <div>
             <Label>Prazo (meses)</Label>
-            <MoneyInput variant="decimal" decimals={0} min={12} max={420} value={form.prazoMeses} onChange={(v) => setForm({ ...form, prazoMeses: v })} />
+            <MoneyInput variant="decimal" decimals={0} min={12} max={420} value={form.prazoMeses} onChange={(v) => setOverrides((prev) => ({ ...prev, prazoMeses: v }))} />
           </div>
           <Button onClick={simular} disabled={loading} className="w-full bg-gradient-warm text-accent-foreground hover:opacity-90 shadow-glow">
             {loading ? "Calculando..." : "Simular"}

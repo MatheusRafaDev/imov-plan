@@ -24,8 +24,13 @@ import {
   Sparkles,
   CalendarDays
 } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { Pessoa, GastoDetalhado } from "@/context/PlanContext";
+
+const clonePessoa = (pessoa: Pessoa): Pessoa => ({
+  ...pessoa,
+  gastos_detalhados: (pessoa.gastos_detalhados || []).map((g) => ({ ...g })),
+});
 
 const calcularGastos = (p: Partial<Pessoa>) =>
   p.usar_gastos_detalhados
@@ -59,7 +64,37 @@ export default function PessoaCard({
 }) {
   const isNew = !p.renda_mensal && !p.aporte_mensal && !p.gastos_mensais && !p.valorInicial && !p.valorAtual;
   const [isEditing, setIsEditing] = useState(isNew);
+  const snapshotRef = useRef<Pessoa | null>(isNew ? clonePessoa(p) : null);
   const [novoGasto, setNovoGasto] = useState({ nome: "", valor: 0 });
+
+  const handleStartEdit = () => {
+    snapshotRef.current = clonePessoa(p);
+    setSaldoEditado(null);
+    setIsEditing(true);
+  };
+
+  const handleCancelEdit = () => {
+    if (snapshotRef.current) {
+      const snap = snapshotRef.current;
+      atualizarPessoa(p.id, {
+        nome: snap.nome,
+        renda_mensal: snap.renda_mensal,
+        renda_complementar: snap.renda_complementar,
+        gastos_mensais: snap.gastos_mensais,
+        usar_gastos_detalhados: snap.usar_gastos_detalhados,
+        gastos_detalhados: (snap.gastos_detalhados || []).map((g) => ({ ...g })),
+        aporte_mensal: snap.aporte_mensal,
+        diaAporte: snap.diaAporte,
+        valorInicial: snap.valorInicial,
+        valorAtual: snap.valorAtual,
+        dataValorAtual: snap.dataValorAtual,
+        tipoInvestimento: snap.tipoInvestimento,
+      });
+    }
+    snapshotRef.current = null;
+    setSaldoEditado(null);
+    setIsEditing(false);
+  };
 
   const rendaTotal = Number(p.renda_mensal || 0) + Number(p.renda_complementar || 0);
   const gastosTotais = calcularGastos(p);
@@ -141,10 +176,7 @@ export default function PessoaCard({
             <Button 
               variant="ghost" 
               size="sm" 
-              onClick={() => {
-                setSaldoEditado(null);
-                setIsEditing(true);
-              }} 
+              onClick={handleStartEdit} 
               className="h-8 gap-1.5 px-2.5 text-xs text-muted-foreground hover:text-foreground hover:bg-secondary/80 rounded-lg transition-colors cursor-pointer"
             >
               <Pencil className="h-3.5 w-3.5 text-accent" />
@@ -269,7 +301,7 @@ export default function PessoaCard({
             type="button"
             variant="ghost"
             size="icon"
-            onClick={() => setIsEditing(false)}
+            onClick={handleCancelEdit}
             className="h-8 w-8 text-muted-foreground hover:text-foreground hover:bg-secondary/80 rounded-lg transition-colors cursor-pointer"
             title="Fechar edição (Cancelar)"
           >
@@ -565,10 +597,7 @@ export default function PessoaCard({
         <Button 
           type="button"
           variant="outline"
-          onClick={() => {
-            setSaldoEditado(null);
-            setIsEditing(false);
-          }} 
+          onClick={handleCancelEdit} 
           className="flex-1 h-10 text-sm font-semibold border-border/80 hover:bg-secondary/60 text-muted-foreground hover:text-foreground rounded-xl transition-all cursor-pointer"
         >
           Cancelar
@@ -583,6 +612,7 @@ export default function PessoaCard({
                 dataValorAtual: new Date().toISOString()
               });
             }
+            snapshotRef.current = null;
             setSaldoEditado(null);
             setIsEditing(false);
           }} 

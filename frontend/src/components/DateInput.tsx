@@ -49,6 +49,11 @@ export function DateInput({ value, onChange, className, placeholder = "DD/MM/AAA
     setDisplayValue(formatted);
     setError(false);
 
+    if (rawValue.length === 0) {
+      onChange("");
+      return;
+    }
+
     // If fully typed, convert to yyyy-mm-dd and call onChange
     if (rawValue.length === 8) {
       const day = rawValue.slice(0, 2);

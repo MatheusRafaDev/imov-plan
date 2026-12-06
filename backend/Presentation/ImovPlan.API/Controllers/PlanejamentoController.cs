@@ -1,7 +1,10 @@
+using System;
+using System.Collections.Generic;
 using System.Threading.Tasks;
 using System.Linq;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.Extensions.Caching.Memory;
 using ImovPlan.API.Extensions;
 using ImovPlan.Domain.Entities;
 using ImovPlan.Domain.Interfaces;
@@ -19,19 +22,22 @@ namespace ImovPlan.API.Controllers
         private readonly IParticipanteRepository _participanteRepository;
         private readonly IAporteExtraRepository _aporteExtraRepository;
         private readonly IParametrosFinanceirosRepository _parametrosRepo;
+        private readonly IMemoryCache _cache;
 
         public PlanejamentoController(
             IPlanejamentoRepository planejamentoRepository,
             ICalculoFinanceiroService calculoService,
             IParticipanteRepository participanteRepository,
             IAporteExtraRepository aporteExtraRepository,
-            IParametrosFinanceirosRepository parametrosRepo)
+            IParametrosFinanceirosRepository parametrosRepo,
+            IMemoryCache cache)
         {
             _planejamentoRepository = planejamentoRepository;
             _calculoService = calculoService;
             _participanteRepository = participanteRepository;
             _aporteExtraRepository = aporteExtraRepository;
             _parametrosRepo = parametrosRepo;
+            _cache = cache;
         }
 
         [HttpGet]
@@ -66,6 +72,8 @@ namespace ImovPlan.API.Controllers
             planejamento.UsuarioId = usuarioId;
             planejamento.SessionId = null;
             planejamento.Status = planejamento.Status ?? "Draft";
+            // Nunca confiar em ParticipantesIds fornecidos pelo cliente (previne IDOR/Mass Assignment)
+            planejamento.ParticipantesIds = new List<string>();
 
             var created = await _planejamentoRepository.CreateAsync(planejamento);
 
@@ -99,9 +107,10 @@ namespace ImovPlan.API.Controllers
             if (existing == null || string.IsNullOrEmpty(usuarioId) || existing.UsuarioId != usuarioId)
                 return NotFound(new { message = "Não encontrado." });
 
-            // Preserve proprietário
+            // Preserve proprietário e participantes reais do plano (previne IDOR/Mass Assignment)
             planejamento.UsuarioId = existing.UsuarioId;
             planejamento.SessionId = existing.SessionId;
+            planejamento.ParticipantesIds = existing.ParticipantesIds ?? new List<string>();
 
             var parametros = await _parametrosRepo.GetAtivoAsync();
             var valorImovel = planejamento.ValorImovel ?? 0m;
@@ -121,6 +130,7 @@ namespace ImovPlan.API.Controllers
             };
 
             await _planejamentoRepository.UpdateAsync(id, planejamento);
+            _cache.Remove(SimulacaoController.GetUltimaSimulacaoCacheKey(usuarioId, id));
 
             return NoContent();
         }
@@ -133,11 +143,14 @@ namespace ImovPlan.API.Controllers
             if (planejamento == null || string.IsNullOrEmpty(usuarioId) || planejamento.UsuarioId != usuarioId)
                 return NotFound(new { message = "Não encontrado." });
 
-            var participantes = new System.Collections.Generic.List<Participante>();
-            foreach (var pid in planejamento.ParticipantesIds)
+            var participantes = new List<Participante>();
+            foreach (var pid in planejamento.ParticipantesIds ?? Enumerable.Empty<string>())
             {
                 var participante = await _participanteRepository.GetByIdAsync(pid);
-                if (participante != null) participantes.Add(participante);
+                if (participante != null && string.Equals(participante.PlanejamentoId, planejamento.Id, StringComparison.Ordinal))
+                {
+                    participantes.Add(participante);
+                }
             }
 
             // Get totalNecessario from CustosCompra subdocument
@@ -146,9 +159,12 @@ namespace ImovPlan.API.Controllers
             // Calculate ValorJaGuardado from Participante.PatrimonioInicial
             var valorJaGuardado = participantes.Sum(p => p.PatrimonioInicial?.Valor ?? 0);
 
-            // Fetch AportesExtras total
+            // Fetch AportesExtras líquidos (exclui revertidos e subtrai retiradas)
             var aportesExtras = await _aporteExtraRepository.GetByPlanejamentoIdAsync(id);
-            var aportesExtrasTotal = valorJaGuardado + aportesExtras.Sum(a => a.Valor);
+            var aportesExtrasLiquido = aportesExtras
+                .Where(a => a.Revertido != true)
+                .Sum(a => string.Equals(a.Tipo, "retirada", StringComparison.OrdinalIgnoreCase) ? -a.Valor : a.Valor);
+            var aportesExtrasTotal = Math.Max(0m, valorJaGuardado + aportesExtrasLiquido);
 
             var diagnostico = _calculoService.CalcularDiagnostico(participantes, totalNecessario, aportesExtrasTotal);
             return Ok(diagnostico);
@@ -164,6 +180,7 @@ namespace ImovPlan.API.Controllers
 
             aporte.PlanejamentoId = id;
             var created = await _aporteExtraRepository.AddAsync(aporte);
+            _cache.Remove(SimulacaoController.GetUltimaSimulacaoCacheKey(usuarioId, id));
             return Ok(created);
         }
     }

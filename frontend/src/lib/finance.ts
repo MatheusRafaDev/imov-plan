@@ -80,9 +80,19 @@ export type SimRow = {
 // Retorna null se a data for estritamente anterior ao mês inicial do plano.
 export function mesDaSimulacaoParaData(dataISO: string, inicio: Date): number | null {
   if (!dataISO) return null;
-  const d = new Date(dataISO.includes("T") ? dataISO : `${dataISO}T12:00:00`);
-  if (isNaN(d.getTime())) return null;
-  const offset = (d.getFullYear() - inicio.getFullYear()) * 12 + (d.getMonth() - inicio.getMonth());
+  const isoMatch = dataISO.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  let ano: number;
+  let mesIdx: number;
+  if (isoMatch) {
+    ano = parseInt(isoMatch[1], 10);
+    mesIdx = parseInt(isoMatch[2], 10) - 1;
+  } else {
+    const d = new Date(dataISO);
+    if (isNaN(d.getTime())) return null;
+    ano = d.getFullYear();
+    mesIdx = d.getMonth();
+  }
+  const offset = (ano - inicio.getFullYear()) * 12 + (mesIdx - inicio.getMonth());
   return offset >= 0 ? offset : null;
 }
 
@@ -284,7 +294,7 @@ export type EvolucaoDiaItem = {
   aporteRegular: number;
   detalhesAportesRegulares: Array<{ pessoaId?: string; pessoaNome?: string; valor: number }>;
   aportesExtras: number;
-  detalhesExtras: Array<{ origem: string; valor: number; pessoaNome?: string }>;
+  detalhesExtras: Array<{ origem: string; valor: number; pessoaNome?: string; pessoaId?: string; tipo?: "aporte" | "retirada" }>;
   totalAportesDoDia: number;
   saldoAposAporte: number;
   rendimentoDoDia: number;
@@ -302,6 +312,7 @@ export type EvolucaoMesResultado = {
   saldoInicialMes: number;
   totalAporteRegular: number;
   totalAportesExtras: number;
+  totalRetiradasMes: number;
   totalAportesMes: number;
   totalRendimentoMes: number;
   saldoFinalMes: number;
@@ -322,9 +333,19 @@ export function calcularEvolucaoDiariaDoMes(params: {
   diaAporteRegular?: number;
   aportesParticipantes?: AporteParticipanteConfig[];
   saldosIniciaisPorPessoa?: Record<string, number>;
-  aportesExtras?: Array<{ data?: string; valor: number; origem?: string; pessoaNome?: string; pessoaId?: string }>;
+  aportesExtras?: Array<{
+    data?: string;
+    valor: number;
+    origem?: string;
+    pessoaNome?: string;
+    pessoaId?: string;
+    tipo?: "aporte" | "retirada";
+    revertido?: boolean;
+  }>;
   taxaCdiAnual: number;
   tipoInvestimento?: string;
+  mesSimulacao?: number;
+  percentualCdi?: number;
 }): EvolucaoMesResultado {
   let ano = 0;
   let mesIndex = 0;
@@ -353,20 +374,28 @@ export function calcularEvolucaoDiariaDoMes(params: {
     "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"
   ];
 
-  const taxaDiaria = taxaDiariaEfetivaPorTipoInvestimento(params.taxaCdiAnual, params.tipoInvestimento);
+  const taxaDiaria =
+    params.percentualCdi !== undefined && params.percentualCdi > 0
+      ? (() => {
+          const anual = (params.taxaCdiAnual / 100) * (params.percentualCdi / 100);
+          return anual <= 0 ? 0 : Math.pow(1 + anual, 1 / 252) - 1;
+        })()
+      : taxaDiariaEfetivaPorTipoInvestimento(params.taxaCdiAnual, params.tipoInvestimento);
 
   let saldoAtual = Math.max(0, params.saldoInicialMes || 0);
   let totalRendimentoMes = 0;
   let totalAporteRegularMes = 0;
   let totalAportesExtrasMes = 0;
+  let totalRetiradasMes = 0;
   let diasUteisTotais = 0;
 
   // Inicializa saldos individuais diários
   const saldosPessoasAtual: Record<string, number> = {};
+  const pids = (params.aportesParticipantes || []).map((ap, idx) => ap.pessoaId || `p-${idx}`);
   if (params.aportesParticipantes && params.aportesParticipantes.length > 0) {
     const totalPessoas = params.aportesParticipantes.length;
     params.aportesParticipantes.forEach((ap, idx) => {
-      const pid = ap.pessoaId || `p-${idx}`;
+      const pid = pids[idx];
       if (params.saldosIniciaisPorPessoa && params.saldosIniciaisPorPessoa[pid] !== undefined) {
         saldosPessoasAtual[pid] = Number(params.saldosIniciaisPorPessoa[pid]) || 0;
       } else {
@@ -393,7 +422,7 @@ export function calcularEvolucaoDiariaDoMes(params: {
 
     if (params.aportesParticipantes && params.aportesParticipantes.length > 0) {
       params.aportesParticipantes.forEach((ap, idx) => {
-        const pid = ap.pessoaId || `p-${idx}`;
+        const pid = pids[idx];
         aportesDoDiaPorPessoa[pid] = 0;
         const diaPessoa = Math.min(Math.max(1, ap.diaAporte ?? 5), diasNoMes);
         if (diaPessoa === dia && (ap.valor || 0) > 0) {
@@ -421,28 +450,47 @@ export function calcularEvolucaoDiariaDoMes(params: {
     totalAporteRegularMes += aporteReg;
 
     const extrasDesteDia = (params.aportesExtras || []).filter(e => {
-      if (!e.data || (e as any).revertido) return false;
+      if (!e.data || e.revertido) return false;
       const iso = e.data.split("T")[0];
       return iso === diaIso;
     });
 
-    const aportesExtrasValidos = extrasDesteDia.filter(e => (e as any).tipo !== "retirada");
-    const retiradasValidas = extrasDesteDia.filter(e => (e as any).tipo === "retirada");
+    const aportesExtrasValidos = extrasDesteDia.filter(e => e.tipo !== "retirada");
+    const retiradasValidas = extrasDesteDia.filter(e => e.tipo === "retirada");
 
     const somaExtrasDia = aportesExtrasValidos.reduce((s, e) => s + (Number(e.valor) || 0), 0);
-    const somaRetiradasDia = retiradasValidas.reduce((s, e) => s + (Number(e.valor) || 0), 0);
+    const somaRetiradasDia = retiradasValidas.reduce((s, e) => s + Math.abs(Number(e.valor) || 0), 0);
     totalAportesExtrasMes += somaExtrasDia;
+    totalRetiradasMes += somaRetiradasDia;
 
-    // Adiciona extras individuais aos aportes da pessoa
+    const distributeSharedAmount = (signedAmount: number) => {
+      if (pids.length === 0 || signedAmount === 0) return;
+      const totalBase = pids.reduce((sum, pid) => sum + Math.max(0, saldosPessoasAtual[pid] || 0), 0);
+      pids.forEach((pid) => {
+        const share = totalBase > 0
+          ? Math.max(0, saldosPessoasAtual[pid] || 0) / totalBase
+          : 1 / pids.length;
+        aportesDoDiaPorPessoa[pid] = (aportesDoDiaPorPessoa[pid] || 0) + signedAmount * share;
+      });
+    };
+
+    // Adiciona extras individuais ou distribui extras "Conjunto" proporcionalmente
     aportesExtrasValidos.forEach(e => {
+      const val = Number(e.valor) || 0;
       if (e.pessoaId && aportesDoDiaPorPessoa[e.pessoaId] !== undefined) {
-        aportesDoDiaPorPessoa[e.pessoaId] += (Number(e.valor) || 0);
+        aportesDoDiaPorPessoa[e.pessoaId] += val;
+      } else {
+        distributeSharedAmount(val);
       }
     });
 
+    // Subtrai retiradas individuais ou distribui retiradas "Conjunto" proporcionalmente
     retiradasValidas.forEach(e => {
+      const val = Math.abs(Number(e.valor) || 0);
       if (e.pessoaId && aportesDoDiaPorPessoa[e.pessoaId] !== undefined) {
-        aportesDoDiaPorPessoa[e.pessoaId] -= (Number(e.valor) || 0);
+        aportesDoDiaPorPessoa[e.pessoaId] -= val;
+      } else {
+        distributeSharedAmount(-val);
       }
     });
 
@@ -451,9 +499,13 @@ export function calcularEvolucaoDiariaDoMes(params: {
 
     // Convenção de mercado: o rendimento do dia D incide sobre o saldo de abertura (saldoInicial).
     // Aportes e retiradas do dia D passam a compor a base de rendimento no dia seguinte (D+1).
-    const isLciLca = params.tipoInvestimento === "lci_lca";
+    const isIsentoIr = params.tipoInvestimento === "lci_lca" || params.tipoInvestimento === "poupanca";
     const rendimentoBrutoDoDia = isDiaUtil && saldoInicial > 0 ? saldoInicial * taxaDiaria : 0;
-    const irAliquota = isLciLca ? 0 : aliquotaIR(mesIndex * 30 + dia);
+    const diasDecorridos =
+      params.mesSimulacao && params.mesSimulacao >= 1
+        ? (params.mesSimulacao - 1) * 30 + dia
+        : dia;
+    const irAliquota = isIsentoIr ? 0 : aliquotaIR(diasDecorridos);
     const impostoDoDia = rendimentoBrutoDoDia * irAliquota;
     const rendimentoLiquidoDoDia = rendimentoBrutoDoDia - impostoDoDia;
     const rendimentoDoDia = rendimentoLiquidoDoDia;
@@ -463,19 +515,19 @@ export function calcularEvolucaoDiariaDoMes(params: {
     const saldoFinal = saldoAposAporte + rendimentoLiquidoDoDia;
     saldoAtual = saldoFinal;
 
-    // Atualiza saldo individual diário de cada pessoa
+    // Atualiza saldo individual diário de cada pessoa (proporção calculada sobre saldos de abertura — D+1)
     const saldoDiarioPorPessoaSnapshot: Record<string, number> = {};
     if (params.aportesParticipantes && params.aportesParticipantes.length > 0) {
-      const totalSaldosComAporte = Object.entries(saldosPessoasAtual).reduce((acc, [pid, sBase]) => {
-        return acc + sBase + (aportesDoDiaPorPessoa[pid] || 0);
-      }, 0);
+      const totalSaldosAbertura = pids.reduce((acc, pid) => acc + Math.max(0, saldosPessoasAtual[pid] || 0), 0);
 
-      params.aportesParticipantes.forEach((ap, idx) => {
-        const pid = ap.pessoaId || `p-${idx}`;
-        const saldoBaseComAporte = (saldosPessoasAtual[pid] || 0) + (aportesDoDiaPorPessoa[pid] || 0);
-        const proporcao = totalSaldosComAporte > 0 ? (saldoBaseComAporte / totalSaldosComAporte) : (1 / params.aportesParticipantes!.length);
+      pids.forEach((pid) => {
+        const saldoAberturaPessoa = Math.max(0, saldosPessoasAtual[pid] || 0);
+        const proporcao = totalSaldosAbertura > 0
+          ? (saldoAberturaPessoa / totalSaldosAbertura)
+          : (1 / pids.length);
         const rendimentoPessoa = rendimentoDoDia * proporcao;
-        const saldoFinalPessoa = saldoBaseComAporte + rendimentoPessoa;
+        const saldoAposAportePessoa = Math.max(0, (saldosPessoasAtual[pid] || 0) + (aportesDoDiaPorPessoa[pid] || 0));
+        const saldoFinalPessoa = Math.max(0, saldoAposAportePessoa + rendimentoPessoa);
         saldosPessoasAtual[pid] = saldoFinalPessoa;
         saldoDiarioPorPessoaSnapshot[pid] = saldoFinalPessoa;
       });
@@ -491,10 +543,11 @@ export function calcularEvolucaoDiariaDoMes(params: {
       detalhesAportesRegulares: aportesRegularesDesteDia,
       aportesExtras: somaExtrasDia,
       detalhesExtras: extrasDesteDia.map(e => ({
-        origem: e.origem || "Aporte Extra",
+        origem: e.origem || (e.tipo === "retirada" ? "Retirada" : "Aporte Extra"),
         valor: Number(e.valor) || 0,
         pessoaNome: e.pessoaNome,
         pessoaId: e.pessoaId,
+        tipo: e.tipo === "retirada" ? "retirada" : "aporte",
       })),
       totalAportesDoDia,
       saldoAposAporte,
@@ -514,7 +567,8 @@ export function calcularEvolucaoDiariaDoMes(params: {
     saldoInicialMes: params.saldoInicialMes,
     totalAporteRegular: totalAporteRegularMes,
     totalAportesExtras: totalAportesExtrasMes,
-    totalAportesMes: totalAporteRegularMes + totalAportesExtrasMes,
+    totalRetiradasMes,
+    totalAportesMes: totalAporteRegularMes + totalAportesExtrasMes - totalRetiradasMes,
     totalRendimentoMes,
     saldoFinalMes: saldoAtual,
     diasUteisTotais,
@@ -588,10 +642,23 @@ export function simular(input: SimInput): SimResult {
   const faltava = Math.max(0, meta - input.valorJaGuardado);
   const taxaMes = taxaMensalEfetiva(taxaCdiEfetiva, input.percentualCdi);
   const padding = input.mesesExtrasAposMeta ?? 6;
-  let prazoMax = (input.prazoMaxMeses ?? 600) + padding;
+  const prazoOriginal = input.prazoMaxMeses ?? 600;
+  let prazoMax = prazoOriginal;
   let inicio: Date;
   if (typeof input.dataInicio === 'string' && input.dataInicio) {
-    inicio = new Date(input.dataInicio + 'T12:00:00');
+    const isoMatch = (input.dataInicio as string).match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (isoMatch) {
+      inicio = new Date(
+        parseInt(isoMatch[1], 10),
+        parseInt(isoMatch[2], 10) - 1,
+        parseInt(isoMatch[3], 10),
+        12,
+        0,
+        0
+      );
+    } else {
+      inicio = new Date(input.dataInicio);
+    }
   } else if (input.dataInicio instanceof Date) {
     inicio = input.dataInicio;
   } else {
@@ -649,18 +716,25 @@ export function simular(input: SimInput): SimResult {
     atingiuMeta = true;
     mesAtingiu = 0;
     dataAtingiu = safeStartIso;
+    prazoMax = input.respeitarPrazoMaximo
+      ? Math.max(prazoOriginal, padding)
+      : Math.min(prazoOriginal, padding);
   }
 
-  const isLciLca = input.tipoInvestimento === "lci_lca";
+  const isIsentoIr = input.tipoInvestimento === "lci_lca" || input.tipoInvestimento === "poupanca";
 
   for (let mes = 1; mes <= prazoMax; mes++) {
     const dataRef = new Date(inicio.getFullYear(), inicio.getMonth() + mes, 1);
     const dataRefIso = monthKey(dataRef);
-    for (const checkpoint of checkpoints) {
-      if (monthKey(checkpoint.dataValorAtual) === dataRefIso) {
-        saldo += checkpoint.valorAtual;
-        totalInvestido += checkpoint.valorAtual;
-      }
+    const checkpointsDoMes = checkpoints.filter((c) => monthKey(c.dataValorAtual) === dataRefIso);
+    if (checkpointsDoMes.length > 0) {
+      const somaCheckpointsAplicados = checkpoints
+        .filter((c) => monthKey(c.dataValorAtual) <= dataRefIso)
+        .reduce((sum, c) => sum + Math.max(0, c.valorAtual), 0);
+      const novoSaldo = Math.max(0, Math.max(0, saldoSemCheckpoints) + somaCheckpointsAplicados);
+      const delta = novoSaldo - saldo;
+      saldo = novoSaldo;
+      totalInvestido += delta;
     }
 
     const defaultAporte = input.aporteMensalTotal;
@@ -686,7 +760,7 @@ export function simular(input: SimInput): SimResult {
     const baseRendimento = Math.max(0, saldo + (aporteRegular * fatorReg) + rendimentoAportesExtras - retiradas);
     const rendimentoBruto = baseRendimento * taxaMes;
     const dias = mes * 30;
-    const ir = isLciLca ? 0 : aliquotaIR(dias);
+    const ir = isIsentoIr ? 0 : aliquotaIR(dias);
     const imposto = rendimentoBruto * ir;
     const rendimentoLiquido = rendimentoBruto - imposto;
 
@@ -707,14 +781,14 @@ export function simular(input: SimInput): SimResult {
       totalInvestido,
     });
 
-    // Registra quando a meta foi atingida
-    if (!atingiuMeta && saldo >= meta) {
+    // Registra quando a meta foi atingida dentro do prazo original
+    if (!atingiuMeta && mes <= prazoOriginal && saldo >= meta) {
       atingiuMeta = true;
       mesAtingiu = mes;
       dataAtingiu = dataRef.toISOString();
       prazoMax = input.respeitarPrazoMaximo
-        ? Math.max(input.prazoMaxMeses ?? 0, mes + padding)
-        : Math.min(prazoMax, mes + padding);
+        ? Math.max(prazoOriginal, mes + padding)
+        : Math.min(prazoOriginal + padding, mes + padding);
     }
   }
 
@@ -743,9 +817,9 @@ export function simular(input: SimInput): SimResult {
     for (let i = 0; i < 50; i++) {
       const midV = (loV + hiV) / 2;
       const t = simular({ ...input, cenario, valorImovel: midV, prazoMaxMeses: prazo, mesesExtrasAposMeta: 0, pularSugestoes: true });
-      if (t.atingiuMeta) hiV = midV; else loV = midV;
+      if (t.atingiuMeta) loV = midV; else hiV = midV;
     }
-    const reducaoImovelNecessaria = Math.max(0, input.valorImovel - Math.floor(hiV));
+    const reducaoImovelNecessaria = Math.max(0, input.valorImovel - Math.floor(loV));
 
     sugestoes = { aumentoAporteNecessario, novoPrazoNecessarioMeses, reducaoImovelNecessaria };
   }

@@ -1,6 +1,6 @@
 import ExcelJS from "exceljs";
 import { getBrasiliaToday } from "@/utils/dates";
-import { formatCurrency, formatPercent } from "@/utils/formatters";
+import { formatCurrency } from "@/utils/formatters";
 import { extractSimulacaoSummary, extractParticipantesSummary } from "@/utils/simulacaoSelectors";
 import type { BackendSimulacaoResult, BackendDetalheMensal } from "@/types/simulacao";
 
@@ -20,6 +20,7 @@ export interface ExportAporteExtra {
   motivo?: string;
   origem?: string;
   pessoaNome?: string;
+  revertido?: boolean;
 }
 
 export interface ExportPlanOptions {
@@ -227,19 +228,30 @@ export async function exportPlanToExcel(options: ExportPlanOptions): Promise<voi
 
   const cenarioLabels: Record<string, string> = {
     entrada: "Juntar Valor da Entrada",
+    pronto: "Compra de Imóvel Pronto",
+    planta: "Compra na Planta",
     a_vista: "Comprar Imóvel à Vista",
     financiamento: "Planejamento de Financiamento",
     aluguel: "Aluguel vs Compra",
   };
 
-  const valorImovel = Number(objetivo.valorImovel) || 0;
-  const percEntrada = Number(objetivo.percentualEntrada) || 20;
-  const percCustos = Number(objetivo.percentualCustosExtras) || 0;
+  const valorImovel = Number(objetivo.valorImovel ?? 0) || 0;
+  const percEntrada =
+    objetivo.percentualEntrada !== undefined && objetivo.percentualEntrada !== null && objetivo.percentualEntrada !== ""
+      ? Number(objetivo.percentualEntrada)
+      : 20;
+  const percCustos =
+    objetivo.percentualCustosExtras !== undefined && objetivo.percentualCustosExtras !== null && objetivo.percentualCustosExtras !== ""
+      ? Number(objetivo.percentualCustosExtras)
+      : 0;
   const valorEntrada = (valorImovel * percEntrada) / 100;
   const valorCustos = (valorImovel * percCustos) / 100;
-  const metaTotal = summary?.totalNecessario || valorEntrada + valorCustos;
-  const valorJaGuardado = Number(backendData.valorJaGuardado) || Number(objetivo.valorJaGuardado) || 0;
-  const taxaCdi = Number(objetivo.taxaCdiAnual) || 10.5;
+  const metaTotal = summary?.totalNecessario ?? valorEntrada + valorCustos;
+  const valorJaGuardado = Number(backendData.valorJaGuardado ?? objetivo.valorJaGuardado ?? 0);
+  const taxaCdi =
+    objetivo.taxaCdiAnual !== undefined && objetivo.taxaCdiAnual !== null && objetivo.taxaCdiAnual !== ""
+      ? Number(objetivo.taxaCdiAnual)
+      : 10.5;
 
   const paramRows = [
     [
@@ -517,23 +529,25 @@ export async function exportPlanToExcel(options: ExportPlanOptions): Promise<voi
     views: [{ state: "frozen", ySplit: 1, showGridLines: true }],
   });
 
-  const headers = [
-    "Mês",
-    "Data Referência",
-    ...pessoas.map((p) => `Aporte ${p.nome}`),
-    "Aporte Regular Grupo",
-    "Aportes Extras",
-    "Retiradas",
-    "Aporte Líquido Mês",
+  type EvolucaoColType = "text" | "flow" | "balance";
+  const columnDefs: Array<{ header: string; type: EvolucaoColType }> = [
+    { header: "Mês", type: "text" },
+    { header: "Data Referência", type: "text" },
+    ...pessoas.map((p) => ({ header: `Aporte ${p.nome}`, type: "flow" as const })),
+    { header: "Aporte Regular Grupo", type: "flow" },
+    { header: "Aportes Extras", type: "flow" },
+    { header: "Retiradas", type: "flow" },
+    { header: "Aporte Líquido Mês", type: "flow" },
     ...(showFinancials
       ? [
-          "Rendimento Líquido",
-          ...pessoas.map((p) => `Acum. ${p.nome}`),
-          "Saldo Acumulado Grupo",
+          { header: "Rendimento Líquido", type: "flow" as const },
+          ...pessoas.map((p) => ({ header: `Acum. ${p.nome}`, type: "balance" as const })),
+          { header: "Saldo Acumulado Grupo", type: "balance" as const },
         ]
       : []),
-    "Status da Meta",
+    { header: "Status da Meta", type: "text" },
   ];
+  const headers = columnDefs.map((col) => col.header);
 
   const headerRow = wsEvolucao.addRow(headers);
   headerRow.height = 28;
@@ -559,7 +573,7 @@ export async function exportPlanToExcel(options: ExportPlanOptions): Promise<voi
       isZero ? "Início" : `Mês ${r.mes}`,
       r.dataFormatada,
       ...pessoas.map((p) => {
-        const val = isZero ? (r.saldoPorPessoa[p.id] ?? Number(p.valorInicial) ?? 0) : r.aporteFinalPorPessoa[p.id] || 0;
+        const val = isZero ? 0 : r.aporteFinalPorPessoa[p.id] || 0;
         return val;
       }),
       r.aporteRegular,
@@ -615,10 +629,14 @@ export async function exportPlanToExcel(options: ExportPlanOptions): Promise<voi
     const lastDataRow = displayRows.length + 1;
     const totalRowValues: any[] = ["TOTAL ACUMULADO", ""];
 
-    // Sum columns
-    for (let c = 3; c <= headers.length; c++) {
-      if (c === headers.length) {
+    // Sum flow columns; reference last data row for cumulative balance columns
+    for (let c = 3; c <= columnDefs.length; c++) {
+      const colDef = columnDefs[c - 1];
+      if (colDef.type === "text") {
         totalRowValues.push("");
+      } else if (colDef.type === "balance") {
+        const colLetter = wsEvolucao.getColumn(c).letter;
+        totalRowValues.push({ formula: `${colLetter}${lastDataRow}` });
       } else {
         const colLetter = wsEvolucao.getColumn(c).letter;
         totalRowValues.push({ formula: `SUM(${colLetter}${firstDataRow}:${colLetter}${lastDataRow})` });
@@ -652,7 +670,8 @@ export async function exportPlanToExcel(options: ExportPlanOptions): Promise<voi
   // ──────────────────────────────────────────────────────────────────────────
   // ABA 3: APORTES EXTRAS & RETIRADAS (se houver)
   // ──────────────────────────────────────────────────────────────────────────
-  if (aportesExtras && aportesExtras.length > 0) {
+  const activeAportesExtras = (aportesExtras || []).filter((ex) => !ex.revertido);
+  if (activeAportesExtras.length > 0) {
     const wsExtras = workbook.addWorksheet("Aportes Extras & Saídas", {
       views: [{ state: "frozen", ySplit: 1, showGridLines: true }],
     });
@@ -670,7 +689,7 @@ export async function exportPlanToExcel(options: ExportPlanOptions): Promise<voi
       cell.alignment = { vertical: "middle", horizontal: "center" };
     });
 
-    aportesExtras.forEach((ex, idx) => {
+    activeAportesExtras.forEach((ex, idx) => {
       const tipo = ex.tipo === "retirada" || ex.valor < 0 ? "Retirada" : "Aporte Extra";
       const valor = Math.abs(ex.valor);
       const row = wsExtras.addRow([
@@ -716,6 +735,21 @@ export async function exportPlanToExcel(options: ExportPlanOptions): Promise<voi
   triggerFileDownload(blob, `imov-plan-planejamento-${hoje.dataStr}.xlsx`);
 }
 
+export function escapeCsvCell(value: string | number | null | undefined): string {
+  if (value === null || value === undefined) return "";
+  if (typeof value === "number") {
+    return value.toFixed(2).replace(".", ",");
+  }
+  let str = String(value);
+  if (/^[=+\-@\t\r]/.test(str)) {
+    str = `'${str}`;
+  }
+  if (/[;"\n\r]/.test(str)) {
+    str = `"${str.replace(/"/g, '""')}"`;
+  }
+  return str;
+}
+
 export function exportPlanToCSV(options: ExportPlanOptions): void {
   const { pessoas = [], backendData, showFinancials = true } = options;
 
@@ -750,32 +784,29 @@ export function exportPlanToCSV(options: ExportPlanOptions): void {
 
   const rows = displayRows.map((r) => {
     const isZero = r.mes === 0;
-    const rowData = [
+    const rowData: Array<string | number> = [
       r.mesLabel,
       r.dataFormatada,
-      ...pessoas.map((p) => {
-        const real = isZero ? (r.saldoPorPessoa[p.id] ?? Number(p.valorInicial) ?? 0) : r.aporteFinalPorPessoa[p.id] || 0;
-        return real.toFixed(2).replace(".", ",");
-      }),
-      r.aporteRegular.toFixed(2).replace(".", ","),
-      r.aportesExtras.toFixed(2).replace(".", ","),
-      r.retiradas.toFixed(2).replace(".", ","),
-      r.aporteLiquidoMes.toFixed(2).replace(".", ","),
+      ...pessoas.map((p) => (isZero ? 0 : r.aporteFinalPorPessoa[p.id] || 0)),
+      r.aporteRegular,
+      r.aportesExtras,
+      r.retiradas,
+      r.aporteLiquidoMes,
       ...(showFinancials
         ? [
-            r.rendimentoLiquido.toFixed(2).replace(".", ","),
-            ...pessoas.map((p) => (r.saldoPorPessoa[p.id] || 0).toFixed(2).replace(".", ",")),
-            r.saldoAcumulado.toFixed(2).replace(".", ","),
+            r.rendimentoLiquido,
+            ...pessoas.map((p) => r.saldoPorPessoa[p.id] || 0),
+            r.saldoAcumulado,
           ]
         : []),
       r.atingiu ? "Meta Atingida" : isZero ? "Inicio" : "Em andamento",
     ];
-    return rowData.join(";");
+    return rowData.map((cell) => escapeCsvCell(cell)).join(";");
   });
 
   // \uFEFF é o Byte Order Mark (BOM) UTF-8, essencial para o Microsoft Excel
   // abrir caracteres com acentos (ç, ã, é, etc.) sem desconfigurar.
-  const csvContent = "\uFEFF" + [headers.join(";"), ...rows].join("\r\n");
+  const csvContent = "\uFEFF" + [headers.map((h) => escapeCsvCell(h)).join(";"), ...rows].join("\r\n");
   const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
   const hoje = getBrasiliaToday();
   triggerFileDownload(blob, `imov-plan-planejamento-${hoje.dataStr}.csv`);

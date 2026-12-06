@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { useRouter, usePathname } from "next/navigation";
 import { navPorCenario } from "@/components/AppShell";
@@ -37,7 +37,7 @@ const formatarDataAporte = (dataIso?: string) => {
 };
 
 export default function PlanejamentoPage() {
-  const { cenario, objetivo, pessoas, aportesExtras, setAportesExtras, salvarPlano, calcularBackend, backendData, calculating, isDraftLoading, progressoAtual, progressoAtualPorPessoa } = usePlanLogic();
+  const { planoId, cenario, objetivo, pessoas, aportesExtras, setAportesExtras, salvarPlano, calcularBackend, backendData, calculating, isDraftLoading, progressoAtual, progressoAtualPorPessoa } = usePlanLogic();
   const router = useRouter();
   const pathname = usePathname();
   const nav = navPorCenario[cenario] ?? navPorCenario.entrada;
@@ -46,6 +46,8 @@ export default function PlanejamentoPage() {
 
   const isLoading = isDraftLoading;
   const [isEditingTotal, setIsEditingTotal] = useState(false);
+  const recoveredPlanoRef = useRef<string | null>(null);
+  const userModifiedPlanoRef = useRef<string | null>(null);
 
   const prosseguir = async () => {
     const savedId = await salvarPlano();
@@ -59,10 +61,15 @@ export default function PlanejamentoPage() {
     }
   };
 
-  // Se o store está sem aportes extras mas a última simulação calculada possui registros de aportes extras / retiradas,
-  // restaura esses registros para que apareçam imediatamente na listagem de movimentações financeiras.
+  // Recupera aportes extras de planos legados UMA única vez por planoId após carregar o rascunho.
+  // Nunca ressuscita itens após uma ação do usuário (adição, edição, reversão ou exclusão).
   useEffect(() => {
-    if (!isDraftLoading && aportesExtras.length === 0 && backendData?.detalhesMensais) {
+    if (isDraftLoading || !planoId || !backendData?.detalhesMensais) return;
+    if (recoveredPlanoRef.current === planoId || userModifiedPlanoRef.current === planoId) return;
+
+    recoveredPlanoRef.current = planoId;
+
+    if (aportesExtras.length === 0) {
       const recovered: Aporte[] = [];
       backendData.detalhesMensais.forEach((r) => {
         if (r.aportesExtras && Math.abs(r.aportesExtras) > 0.001) {
@@ -93,7 +100,7 @@ export default function PlanejamentoPage() {
         salvarPlano({ aportesExtras: recovered });
       }
     }
-  }, [isDraftLoading, aportesExtras.length, backendData, setAportesExtras, salvarPlano]);
+  }, [isDraftLoading, planoId, aportesExtras.length, backendData, setAportesExtras, salvarPlano]);
   
   const [isAportesExtrasModalOpen, setIsAportesExtrasModalOpen] = useState(false);
   const [editingAporteIndex, setEditingAporteIndex] = useState<number | null>(null);
@@ -203,6 +210,7 @@ export default function PlanejamentoPage() {
     };
 
     const prevAportes = [...aportesExtras];
+    userModifiedPlanoRef.current = planoId;
     setSalvandoAporte(true);
     try {
       let updated: Aporte[];
@@ -240,6 +248,7 @@ export default function PlanejamentoPage() {
     const item = aportesExtras[index];
     if (!item) return;
     const prevAportes = [...aportesExtras];
+    userModifiedPlanoRef.current = planoId;
     const updated = [...aportesExtras];
     const hojeStr = getBrasiliaToday().dataStr;
     const estavaRevertido = !!item.revertido;
@@ -270,13 +279,13 @@ export default function PlanejamentoPage() {
   const editarAporte = (index: number) => {
     const aporte = aportesExtras[index];
     if (!aporte) return;
-    const isRetirada = aporte.tipo === "retirada";
+    const isRetirada = String(aporte.tipo || "").toLowerCase() === "retirada" || Number(aporte.valor) < 0;
     const isStandardOrigem = ORIGENS.includes(aporte.origem);
     const isStandardMotivo = MOTIVOS_RETIRADA.includes(aporte.motivo || aporte.origem);
     setNovoAporte({
       tipo: isRetirada ? "retirada" : "aporte",
       data: aporte.data,
-      valor: Number(aporte.valor),
+      valor: Math.abs(Number(aporte.valor)),
       origem: isStandardOrigem ? aporte.origem : "Outro",
       origemCustom: isStandardOrigem ? "" : aporte.origem,
       motivo: isStandardMotivo ? (aporte.motivo || aporte.origem) : "Outro",
@@ -296,7 +305,9 @@ export default function PlanejamentoPage() {
   const confirmarRemoverAporte = async () => {
     if (!extraParaExcluir) return;
     const indexToDelete = extraParaExcluir.index;
-    const itemTipo = extraParaExcluir.aporte.tipo === "retirada" ? "Retirada" : "Aporte extra";
+    const isRet = String(extraParaExcluir.aporte.tipo || "").toLowerCase() === "retirada" || Number(extraParaExcluir.aporte.valor) < 0;
+    const itemTipo = isRet ? "Retirada" : "Aporte extra";
+    userModifiedPlanoRef.current = planoId;
     setExcluindoAporte(true);
     try {
       const updated = aportesExtras.filter((_, i) => i !== indexToDelete);
@@ -350,10 +361,16 @@ export default function PlanejamentoPage() {
           <div className={`absolute top-0 left-0 w-full h-1 opacity-40 ${!atingiuMeta || foraDoPrazo ? 'bg-destructive' : 'bg-success'}`} />
           <p className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider mb-2">Tempo estimado</p>
           <div className="flex items-end gap-1">
-            <p className={`font-display text-5xl sm:text-6xl lg:text-7xl num tracking-tight ${!atingiuMeta || foraDoPrazo ? 'text-destructive' : 'text-success'}`}>{mesesEstimados ? `${mesesEstimados}` : "—"}</p>
-            {mesesEstimados && <span className="text-sm font-medium text-muted-foreground pb-2 sm:pb-3">meses</span>}
+            <p className={`font-display text-5xl sm:text-6xl lg:text-7xl num tracking-tight ${!atingiuMeta || foraDoPrazo ? 'text-destructive' : 'text-success'}`}>
+              {mesesEstimados !== null ? `${mesesEstimados}` : "—"}
+            </p>
+            {mesesEstimados !== null && (
+              <span className="text-sm font-medium text-muted-foreground pb-2 sm:pb-3">
+                {mesesEstimados === 1 ? "mês" : "meses"}
+              </span>
+            )}
           </div>
-          {mesesEstimados && (
+          {mesesEstimados !== null && (
             <div className="mt-4 pt-4 border-t border-border/40 w-full">
               {!atingiuMeta || foraDoPrazo ? (
                 <>
@@ -380,7 +397,9 @@ export default function PlanejamentoPage() {
                 </>
               ) : (
                 <>
-                  <p className="text-xs uppercase tracking-wider text-success font-medium mb-2">No prazo programado</p>
+                  <p className="text-xs uppercase tracking-wider text-success font-medium mb-2">
+                    {mesesEstimados === 0 ? "Meta já atingida!" : "No prazo programado"}
+                  </p>
                   <div className="flex justify-between items-center text-xs">
                     <span className="text-muted-foreground font-medium">Aporte programado:</span>
                     <span className="font-semibold text-foreground">{brl(aporteTotal)}/mês</span>
@@ -735,10 +754,10 @@ export default function PlanejamentoPage() {
               </div>
               <div className="flex-1 min-w-0 pr-6">
                 <h3 className="font-display text-xl font-semibold text-foreground tracking-tight">
-                  {extraParaExcluir.aporte.tipo === "retirada" ? "Excluir retirada?" : "Excluir aporte extra?"}
+                  {extraParaExcluir.aporte.tipo === "retirada" || Number(extraParaExcluir.aporte.valor) < 0 ? "Excluir retirada?" : "Excluir aporte extra?"}
                 </h3>
                 <p className="text-sm text-muted-foreground mt-1.5 leading-relaxed">
-                  Tem certeza que deseja excluir {extraParaExcluir.aporte.tipo === "retirada" ? "a retirada" : "o aporte"} de <strong className="text-foreground font-semibold">{brl(Number(extraParaExcluir.aporte.valor))}</strong> ({extraParaExcluir.aporte.motivo || extraParaExcluir.aporte.origem})?
+                  Tem certeza que deseja excluir {extraParaExcluir.aporte.tipo === "retirada" || Number(extraParaExcluir.aporte.valor) < 0 ? "a retirada" : "o aporte"} de <strong className="text-foreground font-semibold">{brl(Math.abs(Number(extraParaExcluir.aporte.valor)))}</strong> ({extraParaExcluir.aporte.motivo || extraParaExcluir.aporte.origem})?
                 </p>
               </div>
             </div>
@@ -849,7 +868,7 @@ export default function PlanejamentoPage() {
             <div className="p-4 space-y-3">
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
                 {aportesExtras.map((a, index) => {
-                  const isRetirada = String(a.tipo || "").toLowerCase() === "retirada";
+                  const isRetirada = String(a.tipo || "").toLowerCase() === "retirada" || Number(a.valor) < 0;
                   const isRevertido = !!a.revertido;
                   return (
                     <div 
@@ -875,7 +894,7 @@ export default function PlanejamentoPage() {
                             <span className={`font-display text-sm font-semibold num leading-none ${
                               isRetirada ? "text-destructive" : "text-success"
                             }`}>
-                              {isRetirada ? "-" : "+"}{brl(Number(a.valor))}
+                              {isRetirada ? "-" : "+"}{brl(Math.abs(Number(a.valor)))}
                             </span>
                             <span className={`text-[9px] font-medium uppercase tracking-wider px-1.5 py-0.5 rounded-full shrink-0 border ${
                               isRetirada 
@@ -938,11 +957,11 @@ export default function PlanejamentoPage() {
               {/* Resumo Total no rodapé */}
               {(() => {
                 const totalAportesValidos = aportesExtras
-                  .filter(a => !a.revertido && String(a.tipo || "").toLowerCase() !== "retirada")
+                  .filter(a => !a.revertido && String(a.tipo || "").toLowerCase() !== "retirada" && Number(a.valor || 0) >= 0)
                   .reduce((acc, a) => acc + Number(a.valor || 0), 0);
                 const totalRetiradasValidas = aportesExtras
-                  .filter(a => !a.revertido && String(a.tipo || "").toLowerCase() === "retirada")
-                  .reduce((acc, a) => acc + Number(a.valor || 0), 0);
+                  .filter(a => !a.revertido && (String(a.tipo || "").toLowerCase() === "retirada" || Number(a.valor || 0) < 0))
+                  .reduce((acc, a) => acc + Math.abs(Number(a.valor || 0)), 0);
                 const saldoMovimentacoes = totalAportesValidos - totalRetiradasValidas;
 
                 return (

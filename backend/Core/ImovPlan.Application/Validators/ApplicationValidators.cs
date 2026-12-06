@@ -21,6 +21,21 @@ namespace ImovPlan.Application.Validators
             RuleFor(x => x.Pessoas).NotEmpty().WithMessage("É necessário informar ao menos uma pessoa.");
             RuleForEach(x => x.Pessoas).SetValidator(new PessoaConsultoriaDtoValidator());
             RuleFor(x => x.Renda_Total_Bruta).GreaterThanOrEqualTo(0).WithMessage("A renda total bruta não pode ser negativa.");
+
+            When(x => x.Imovel != null, () =>
+            {
+                RuleFor(x => x.Imovel!.ValorImovel)
+                    .GreaterThanOrEqualTo(0).WithMessage("O valor do imóvel não pode ser negativo.")
+                    .When(x => x.Imovel!.ValorImovel.HasValue);
+
+                RuleFor(x => x.Imovel!.PercentualEntrada)
+                    .InclusiveBetween(0, 100).WithMessage("O percentual de entrada deve estar entre 0 e 100.")
+                    .When(x => x.Imovel!.PercentualEntrada.HasValue);
+
+                RuleFor(x => x.Imovel!.PrazoMaxMeses)
+                    .InclusiveBetween(0, 1200).WithMessage("O prazo máximo deve estar entre 0 e 1200 meses.")
+                    .When(x => x.Imovel!.PrazoMaxMeses.HasValue);
+            });
         }
     }
 
@@ -118,6 +133,23 @@ namespace ImovPlan.Application.Validators
         {
             RuleFor(x => x.ObjetivoId).NotEmpty().WithMessage("O ID do objetivo é obrigatório.");
             RuleFor(x => x.AportesMensais).NotEmpty().WithMessage("É obrigatório informar os aportes mensais.");
+            RuleFor(x => x.TaxaCDI).InclusiveBetween(0, 100).WithMessage("A taxa CDI deve estar entre 0 e 100.");
+            RuleFor(x => x.PercentualCdi).InclusiveBetween(0, 500).WithMessage("O percentual do CDI deve estar entre 0 e 500.");
+            RuleFor(x => x.PrazoMaxMeses)
+                .InclusiveBetween(0, 1200).WithMessage("O prazo máximo deve estar entre 0 e 1200 meses.")
+                .When(x => x.PrazoMaxMeses.HasValue);
+            RuleFor(x => x.ValorImovel)
+                .GreaterThanOrEqualTo(0).WithMessage("O valor do imóvel não pode ser negativo.")
+                .When(x => x.ValorImovel.HasValue);
+            RuleFor(x => x.ValorJaGuardado)
+                .GreaterThanOrEqualTo(0).WithMessage("O valor já guardado não pode ser negativo.")
+                .When(x => x.ValorJaGuardado.HasValue);
+            RuleFor(x => x.PercentualEntrada)
+                .InclusiveBetween(0, 100).WithMessage("O percentual de entrada deve estar entre 0 e 100.")
+                .When(x => x.PercentualEntrada.HasValue);
+            RuleFor(x => x.PercentualCustosExtras)
+                .InclusiveBetween(0, 100).WithMessage("O percentual de custos extras deve estar entre 0 e 100.")
+                .When(x => x.PercentualCustosExtras.HasValue);
         }
     }
 

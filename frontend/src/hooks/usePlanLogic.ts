@@ -1,6 +1,6 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
 import { usePlanStore } from '@/store/usePlanStore';
-import { useSaveDraft, usePlanDraft } from '@/hooks/usePlanDraft';
+import { useSaveDraft, usePlanDraft, formatDraftPayload, formatarDataCheckpoint } from '@/hooks/usePlanDraft';
 import { useCalcularSimulacao, useUltimaSimulacao } from '@/hooks/useSimulacao';
 import { useDebouncedCallback } from 'use-debounce';
 import { calcularEvolucaoDiariaDoMes } from '@/lib/finance';
@@ -10,11 +10,28 @@ import { getBrasiliaToday } from '@/utils/dates';
 // Fila global para serializar requisições de salvamento e evitar concorrência
 let globalSaveQueue: Promise<any> = Promise.resolve();
 
-function formatarDataCheckpoint(value?: string | null): string {
-  if (typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value)) {
-    return value;
+// Registro global de canceladores de debounce entre instâncias de usePlanLogic
+const pendingDebouncedCancellers = new Set<() => void>();
+
+export function cancelPendingDebouncedSaves() {
+  pendingDebouncedCancellers.forEach((cancel) => {
+    try {
+      cancel();
+    } catch {
+      // ignora erro no cancelamento
+    }
+  });
+}
+
+function normalizePatch(patch?: any) {
+  if (
+    patch &&
+    (patch.valorImovel !== undefined || patch.nomePlano !== undefined || patch.percentualEntrada !== undefined) &&
+    patch.objetivo === undefined
+  ) {
+    return { objetivo: patch };
   }
-  return getBrasiliaToday().dataStr;
+  return patch;
 }
 
 export function usePlanLogic() {
@@ -32,16 +49,14 @@ export function usePlanLogic() {
   // 4. Combined Save Function with Debounce
   const saveDraftCore = async (patch?: any) => {
     try {
-      const patchObj =
-        patch && (patch.valorImovel !== undefined || patch.nomePlano !== undefined || patch.percentualEntrada !== undefined) && patch.objetivo === undefined
-          ? { objetivo: patch }
-          : patch;
+      const patchObj = normalizePatch(patch);
 
       if (patchObj?.objetivo) {
         usePlanStore.getState().setObjetivo(patchObj.objetivo);
       }
 
       const currentState = usePlanStore.getState();
+      const targetPlanoId = currentState.planoId || planoId;
       const payload = {
         objetivo: patchObj?.objetivo !== undefined ? patchObj.objetivo : currentState.objetivo,
         pessoas: patchObj?.pessoas !== undefined ? patchObj.pessoas : currentState.pessoas,
@@ -55,94 +70,22 @@ export function usePlanLogic() {
       };
       
       // Format the payload to PlanoDraftPayload structure before sending
-      const formattedPayload = {
-        objetivo: payload.objetivo ? {
-          valorImovel: Number(payload.objetivo.valorImovel) || 0,
-          percentualEntrada: Number(payload.objetivo.percentualEntrada) || 0,
-          percentualCustosExtras: Number(payload.objetivo.percentualCustosExtras) || 0,
-          valorJaGuardado: Number(payload.objetivo.valorJaGuardado) || 0,
-          taxaCdiAnual: payload.objetivo.taxaCdiAnual !== undefined && payload.objetivo.taxaCdiAnual !== null ? Number(payload.objetivo.taxaCdiAnual) : 10.5,
-          percentualCdi: payload.objetivo.percentualCdi !== undefined && payload.objetivo.percentualCdi !== null ? Number(payload.objetivo.percentualCdi) : 100,
-          prazoMaxMeses: Number(payload.objetivo.prazoMaxMeses) || 0,
-          dataInicio: payload.objetivo.dataInicio ? (() => {
-            const d = new Date(payload.objetivo.dataInicio);
-            if (isNaN(d.getTime())) return null;
-            const y = d.getFullYear();
-            const mo = String(d.getMonth() + 1).padStart(2, "0");
-            return `${y}-${mo}-01`;
-          })() : null,
-          nomePlano: payload.objetivo.nomePlano || "Imóvel",
-          tipoInvestimento: payload.objetivo.tipoInvestimento || "",
-          estado: payload.objetivo.estado || undefined,
-          cidade: payload.objetivo.cidade || undefined,
-        } : null,
-        pessoas: (payload.pessoas || []).map((p: any) => ({
-          id: p.id,
-          nome: p.nome || "",
-          renda_mensal: Number(p.renda_mensal) || 0,
-          renda_complementar: Number(p.renda_complementar) || 0,
-          gastos_mensais: Number(p.gastos_mensais) || 0,
-          usar_gastos_detalhados: Boolean(p.usar_gastos_detalhados),
-          gastos_detalhados: (p.gastos_detalhados || []).map((g: any) => ({
-            id: g.id,
-            nome: g.nome || "",
-            valor: Number(g.valor) || 0,
-            categoria: g.categoria || "",
-          })),
-          aporte_mensal: Number(p.aporte_mensal) || 0,
-          diaAporte: p.diaAporte !== undefined && p.diaAporte !== null && p.diaAporte !== "" ? Number(p.diaAporte) : 5,
-          valorInicial: Number(p.valorInicial) || 0,
-          tipoInvestimento: p.tipoInvestimento || undefined,
-          valorAtual: p.valorAtual !== undefined && p.valorAtual !== null && p.valorAtual !== "" ? Number(p.valorAtual) : Number(p.valorInicial) || 0,
-          dataValorAtual: formatarDataCheckpoint(p.dataValorAtual),
-        })),
-        bancoEscolhido: payload.bancoEscolhido ? {
-          id: payload.bancoEscolhido.id,
-          nome: payload.bancoEscolhido.nome || "",
-          taxa: Number(payload.bancoEscolhido.taxa) || 0,
-        } : null,
-        aportesExtras: payload.aportesExtras !== undefined ? (payload.aportesExtras || []).map((a: any) => ({
-          data: a.data || new Date().toISOString(),
-          valor: Number(a.valor) || 0,
-          origem: a.origem || "",
-          pessoaNome: a.pessoaNome || undefined,
-          pessoaId: a.pessoaId || undefined,
-          tipo: (a.tipo ? String(a.tipo).toLowerCase() : "aporte") === "retirada" ? "retirada" : "aporte",
-          motivo: a.motivo || undefined,
-          revertido: Boolean(a.revertido),
-          revertidoEm: a.revertidoEm || undefined,
-        })) : undefined,
-        aportesRegularesEditados: Object.fromEntries(
-          Object.entries(payload.aportesRegularesEditados || {})
-            .filter(([k, v]) => !isNaN(Number(k)) && !isNaN(Number(v)))
-            .map(([k, v]) => [Number(k), Number(v)])
-        ),
-        aportesRegularesEditadosPorPessoa: Object.fromEntries(
-          Object.entries(payload.aportesRegularesEditadosPorPessoa || {})
-            .map(([pid, mesMap]) => [
-              pid,
-              Object.fromEntries(
-                Object.entries(mesMap || {})
-                  .filter(([k, v]) => !isNaN(Number(k)) && !isNaN(Number(v)))
-                  .map(([k, v]) => [Number(k), Number(v)])
-              )
-            ])
-        ),
-        mesesConcluidos: (payload.mesesConcluidos || []).map((m: any) => Number(m)).filter((m: number) => !isNaN(m)),
-      };
+      const formattedPayload = formatDraftPayload(payload);
 
       const formattedPayloadStr = JSON.stringify(formattedPayload);
       if (formattedPayloadStr === currentState.lastSavedDraftPayloadStr) {
         console.log("[saveDraftCore] Nenhuma mudança no rascunho. Pulando salvamento.");
-        return planoId;
+        return targetPlanoId;
       }
 
       return new Promise<string | null>((resolve) => {
         globalSaveQueue = globalSaveQueue.then(async () => {
           try {
-            const currentPlanoId = usePlanStore.getState().planoId || planoId;
-            const savedId = await saveDraftMutation({ planoId: currentPlanoId, payload: formattedPayload });
-            usePlanStore.getState().setLastSavedDraftPayloadStr(formattedPayloadStr);
+            const savedId = await saveDraftMutation({ planoId: targetPlanoId, payload: formattedPayload });
+            const expectedPlanoId = savedId || targetPlanoId;
+            if (usePlanStore.getState().planoId === expectedPlanoId) {
+              usePlanStore.getState().setLastSavedDraftPayloadStr(formattedPayloadStr);
+            }
             resolve(savedId);
           } catch (error: any) {
             const status = error?.response?.status;
@@ -159,17 +102,35 @@ export function usePlanLogic() {
     }
   };
 
-  // Debounced save
-  const debouncedSaveDraft = useDebouncedCallback(saveDraftCore, 1000);
+  // Debounced save — lê sempre o estado mais recente da store para não sobrescrever edições mais novas
+  const debouncedSaveDraft = useDebouncedCallback((scheduledPlanoId?: string | null) => {
+    if (scheduledPlanoId !== undefined && usePlanStore.getState().planoId !== scheduledPlanoId) {
+      return;
+    }
+    saveDraftCore();
+  }, 1000);
+
+  useEffect(() => {
+    const cancel = () => debouncedSaveDraft.cancel();
+    pendingDebouncedCancellers.add(cancel);
+    return () => {
+      pendingDebouncedCancellers.delete(cancel);
+    };
+  }, [debouncedSaveDraft]);
 
   // Expose traditional saveDraft API
   const saveDraft = async (patch?: any) => {
-    // Optimistic update
-    if (patch) {
-      state.hydrate(patch);
+    const normalizedPatch = normalizePatch(patch);
+    // Optimistic update synchronously into Zustand
+    if (normalizedPatch) {
+      if (normalizedPatch.objetivo) {
+        usePlanStore.getState().setObjetivo(normalizedPatch.objetivo);
+      }
+      usePlanStore.getState().hydrate(normalizedPatch);
     }
-    // Fire debounce
-    debouncedSaveDraft(patch);
+    const scheduledPlanoId = usePlanStore.getState().planoId;
+    // Fire debounce reading latest store state
+    debouncedSaveDraft(scheduledPlanoId);
   };
 
   const calcularBackend = async (planoIdOverride?: string | null, patchOverride?: any) => {
@@ -190,15 +151,22 @@ export function usePlanLogic() {
       percentualCdi: currentState.objetivo?.percentualCdi ?? 100,
       valorImovel: currentState.objetivo?.valorImovel,
       percentualEntrada: currentState.objetivo?.percentualEntrada,
+      percentualCustosExtras: currentState.objetivo?.percentualCustosExtras,
+      tipoInvestimento: currentState.objetivo?.tipoInvestimento,
       prazoMaxMeses: currentState.objetivo?.prazoMaxMeses,
       dataInicio: currentState.objetivo?.dataInicio,
       valorJaGuardado: currentState.objetivo?.valorJaGuardado,
-      aportesMensais: currentState.pessoas.map((p) => ({
-        pessoaId: p.id,
-        valor: p.aporte_mensal,
-        valorAtual: p.valorAtual,
-        dataValorAtual: formatarDataCheckpoint(p.dataValorAtual)
-      })),
+      aportesMensais: currentState.pessoas.map((p) => {
+        const hasExplicitValorAtual = p.valorAtual !== undefined && p.valorAtual !== null;
+        const checkpointDate = formatarDataCheckpoint(p.dataValorAtual);
+        return {
+          pessoaId: p.id,
+          pessoaNome: p.nome,
+          valor: p.aporte_mensal,
+          valorAtual: hasExplicitValorAtual ? Number(p.valorAtual) : undefined,
+          dataValorAtual: checkpointDate ?? (hasExplicitValorAtual ? getBrasiliaToday().dataStr : undefined),
+        };
+      }),
       aportesExtras: currentState.aportesExtras.map((a) => ({
         pessoaId: a.pessoaId || '',
         pessoaNome: a.pessoaNome || undefined,
@@ -227,16 +195,16 @@ export function usePlanLogic() {
   };
 
   const salvarPlano = async (patch?: any) => {
-    const normalizedPatch =
-      patch && (patch.valorImovel !== undefined || patch.nomePlano !== undefined || patch.percentualEntrada !== undefined) && patch.objetivo === undefined
-        ? { objetivo: patch }
-        : patch;
+    // Cancela qualquer autosave pendente em qualquer instância para evitar sobrescrita
+    cancelPendingDebouncedSaves();
+
+    const normalizedPatch = normalizePatch(patch);
 
     if (normalizedPatch) {
       if (normalizedPatch.objetivo) {
         usePlanStore.getState().setObjetivo(normalizedPatch.objetivo);
       }
-      state.hydrate(normalizedPatch);
+      usePlanStore.getState().hydrate(normalizedPatch);
     }
     return await saveDraftCore(normalizedPatch);
   };
@@ -245,7 +213,7 @@ export function usePlanLogic() {
   const { progressoAtual, progressoAtualPorPessoa } = useMemo(() => {
     let pAtual = Number(state.objetivo?.valorJaGuardado || 0);
     const pPorPessoa: Record<string, number> = {};
-    const taxaCdiAnual = Number(simulacaoData?.taxaCdiAnual || state.objetivo?.taxaCdiAnual || 10.5);
+    const taxaCdiAnual = Number(simulacaoData?.taxaCdiAnual ?? state.objetivo?.taxaCdiAnual ?? 10.5);
     const tipoInvestimento = state.objetivo?.tipoInvestimento ?? "cdb_100";
     
     const { ano: hojeAno, mes: hojeMes, dia: diaHoje } = getBrasiliaToday();
@@ -269,6 +237,7 @@ export function usePlanLogic() {
     }
 
     let rowMesAtual: any = null;
+    let aposUltimoMes = false;
 
     // Sincroniza com a evolução diária do mês em andamento para refletir exatamente o saldo do dia atual (ex: dia 16).
     // IMPORTANTE: detalhesMensais[0] é sempre o Mês 0 ("Início", marco zero sem aportes regulares).
@@ -288,7 +257,7 @@ export function usePlanLogic() {
         return false;
       });
 
-      // 2. Se não casar por calendário, verifica se hoje é antes do primeiro mês ou seleciona o mês em andamento
+      // 2. Se não casar por calendário, verifica se hoje é antes do primeiro mês, após o último mês, ou seleciona o mês em andamento
       if (!rowMesAtual) {
         const primeiroMes = mesesEvolucao[0];
         const matchPrim = String(primeiroMes?.dataReferencia || "").match(/^(\d{4})-(\d{2})/);
@@ -301,22 +270,52 @@ export function usePlanLogic() {
           }
         }
 
+        const ultimoMesRow = mesesEvolucao[mesesEvolucao.length - 1];
+        const matchUlt = String(ultimoMesRow?.dataReferencia || "").match(/^(\d{4})-(\d{2})/);
+        if (matchUlt) {
+          const uAno = parseInt(matchUlt[1], 10);
+          const uMes = parseInt(matchUlt[2], 10);
+          if (hojeAno > uAno || (hojeAno === uAno && hojeMes > uMes)) {
+            aposUltimoMes = true;
+          }
+        }
+
         if (!antesDoInicio) {
-          if (state.mesesConcluidos.length === 0) {
+          if (aposUltimoMes) {
+            rowMesAtual = ultimoMesRow;
+          } else if (state.mesesConcluidos.length === 0) {
             rowMesAtual = mesesEvolucao[0];
           } else {
             const proxMes = Math.max(...state.mesesConcluidos) + 1;
-            rowMesAtual = mesesEvolucao.find((r: any) => r.mes === proxMes) || mesesEvolucao[mesesEvolucao.length - 1];
+            rowMesAtual = mesesEvolucao.find((r: any) => r.mes === proxMes) || ultimoMesRow;
           }
         }
       }
     }
 
-    if (rowMesAtual) {
+    if (aposUltimoMes && rowMesAtual) {
+      pAtual = Number(rowMesAtual.totalAcumulado ?? pAtual);
+      const ultParts = rowMesAtual.participantes || [];
+      state.pessoas.forEach((p, idx) => {
+        let part = ultParts.find((item: any) => (item.participanteId || item.id) === p.id);
+        if (!part && p.nome) {
+          part = ultParts.find((item: any) => item.nome && item.nome.trim().toLowerCase() === p.nome.trim().toLowerCase());
+        }
+        if (!part && ultParts.length === 1 && state.pessoas.length === 1) {
+          part = ultParts[0];
+        }
+        if (!part && ultParts[idx]) {
+          part = ultParts[idx];
+        }
+        if (part && part.saldo !== undefined && part.saldo !== null) {
+          pPorPessoa[p.id] = Number(part.saldo);
+        }
+      });
+    } else if (rowMesAtual) {
       const prevRow = simulacaoData?.detalhesMensais?.find((x: any) => x.mes === rowMesAtual.mes - 1);
-      const saldoInicialMes = (prevRow && Number(prevRow.totalAcumulado) > 0)
+      const saldoInicialMes = (prevRow && prevRow.totalAcumulado !== undefined && prevRow.totalAcumulado !== null)
         ? Number(prevRow.totalAcumulado)
-        : (Number(simulacaoData?.valorJaGuardado || state.objetivo?.valorJaGuardado || somaPessoasGuardado) || 0);
+        : (Number(simulacaoData?.valorJaGuardado ?? state.objetivo?.valorJaGuardado ?? somaPessoasGuardado) || 0);
 
       const prevParts = prevRow?.participantes || [];
       const saldosIniciaisPorPessoa: Record<string, number> = {};
@@ -332,7 +331,7 @@ export function usePlanLogic() {
           prevPart = prevParts[idx];
         }
 
-        const saldoPart = prevPart && Number(prevPart.saldo) > 0
+        const saldoPart = (prevPart && prevPart.saldo !== undefined && prevPart.saldo !== null)
           ? Number(prevPart.saldo)
           : Number(p.valorInicial ?? p.valorAtual ?? 0);
         saldosIniciaisPorPessoa[p.id] = saldoPart;
@@ -387,12 +386,14 @@ export function usePlanLogic() {
         aportesExtras: rowExtras,
         taxaCdiAnual,
         tipoInvestimento,
+        mesSimulacao: rowMesAtual.mes,
+        percentualCdi: simulacaoData?.percentualCdi ?? state.objetivo?.percentualCdi,
       });
 
       // Seleciona o dia correspondente a hoje (ex: dia 16)
       const diaCorrespondente = evolucaoMes.dias.find(d => d.dia === diaHoje) || evolucaoMes.dias[evolucaoMes.dias.length - 1];
 
-      if (diaCorrespondente && diaCorrespondente.saldoFinal > 0) {
+      if (diaCorrespondente && diaCorrespondente.saldoFinal >= 0) {
         pAtual = diaCorrespondente.saldoFinal;
 
         if (diaCorrespondente.saldoPorPessoa) {
@@ -405,16 +406,18 @@ export function usePlanLogic() {
       }
     }
 
-    // Se houver meses marcados manualmente como concluídos estritamente posteriores ao mês atual em andamento, prevalece o fechamento do último mês concluído
+    // Se houver meses marcados manualmente como concluídos iguais ou posteriores ao mês atual em andamento, prevalece o fechamento do último mês concluído
     if (state.mesesConcluidos.length > 0 && simulacaoData?.detalhesMensais) {
       const ultimoMes = Math.max(...state.mesesConcluidos);
       if (!rowMesAtual || ultimoMes >= rowMesAtual.mes) {
         const row = simulacaoData.detalhesMensais.find((r: any) => r.mes === ultimoMes);
-        if (row && (!pAtual || row.totalAcumulado > pAtual)) {
-          pAtual = row.totalAcumulado;
+        if (row && row.totalAcumulado !== undefined && row.totalAcumulado !== null) {
+          pAtual = Number(row.totalAcumulado);
           (row.participantes || []).forEach((p: any) => {
             const pid = p.participanteId || p.id;
-            if (pid) pPorPessoa[pid] = p.saldo;
+            if (pid && p.saldo !== undefined && p.saldo !== null) {
+              pPorPessoa[pid] = Number(p.saldo);
+            }
           });
         }
       }

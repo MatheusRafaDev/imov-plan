@@ -23,17 +23,21 @@ namespace ImovPlan.Infrastructure.Services
         // ── IEmailService ────────────────────────────────────────────────────────
         public async Task SendEmailAsync(string to, string subject, string body, bool isHtml = true)
         {
-            var apiKey = Environment.GetEnvironmentVariable("BREVO_API_KEY") ?? _configuration["BREVO_API_KEY"];
+            var envKey = Environment.GetEnvironmentVariable("BREVO_API_KEY");
+            var apiKey = !string.IsNullOrWhiteSpace(envKey) ? envKey : _configuration["BREVO_API_KEY"];
 
-            if (string.IsNullOrEmpty(apiKey))
+            if (string.IsNullOrWhiteSpace(apiKey))
             {
-                _logger.LogWarning("BREVO_API_KEY nao configurada. Email nao enviado para {To}", to);
-                return;
+                _logger.LogError("BREVO_API_KEY nao configurada. Nao foi possivel enviar email para {To}", to);
+                throw new InvalidOperationException("Servico de e-mail nao configurado (BREVO_API_KEY ausente).");
             }
 
-            var fromEmail = Environment.GetEnvironmentVariable("BREVO_FROM_EMAIL")
-                         ?? _configuration["BREVO_FROM_EMAIL"]
-                         ?? "noreply@imovplan.com";
+            var envFrom = Environment.GetEnvironmentVariable("BREVO_FROM_EMAIL");
+            var fromEmail = !string.IsNullOrWhiteSpace(envFrom)
+                ? envFrom
+                : (!string.IsNullOrWhiteSpace(_configuration["BREVO_FROM_EMAIL"])
+                    ? _configuration["BREVO_FROM_EMAIL"]!
+                    : "noreply@imovplan.com");
 
             var payload = new
             {
@@ -45,17 +49,15 @@ namespace ImovPlan.Infrastructure.Services
 
             try
             {
-                // Configurando os headers apenas se não existirem
-                if (!_httpClient.DefaultRequestHeaders.Contains("api-key"))
-                {
-                    _httpClient.DefaultRequestHeaders.Add("api-key", apiKey);
-                    _httpClient.DefaultRequestHeaders.Add("Accept", "application/json");
-                }
-
                 var json = JsonSerializer.Serialize(payload);
-                var content = new StringContent(json, Encoding.UTF8, "application/json");
+                using var request = new HttpRequestMessage(HttpMethod.Post, "https://api.brevo.com/v3/smtp/email")
+                {
+                    Content = new StringContent(json, Encoding.UTF8, "application/json")
+                };
+                request.Headers.Add("api-key", apiKey);
+                request.Headers.Add("Accept", "application/json");
 
-                var response = await _httpClient.PostAsync("https://api.brevo.com/v3/smtp/email", content);
+                using var response = await _httpClient.SendAsync(request);
                 var responseBody = await response.Content.ReadAsStringAsync();
 
                 if (response.IsSuccessStatusCode)
@@ -65,6 +67,7 @@ namespace ImovPlan.Infrastructure.Services
                 }
 
                 _logger.LogError("Brevo retornou {Status} para {To}: {Body}", (int)response.StatusCode, to, responseBody);
+                throw new InvalidOperationException($"Falha ao enviar e-mail via Brevo (HTTP {(int)response.StatusCode}).");
             }
             catch (Exception ex)
             {

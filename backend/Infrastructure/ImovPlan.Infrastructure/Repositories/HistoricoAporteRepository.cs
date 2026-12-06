@@ -84,5 +84,37 @@ namespace ImovPlan.Infrastructure.Repositories
                 await _context.SaveChangesAsync();
             }
         }
+
+        public async Task DeleteGlobaisByPlanejamentoIdAsync(string planejamentoId)
+        {
+            if (string.IsNullOrEmpty(planejamentoId) || !ObjectId.TryParse(planejamentoId, out _))
+                return;
+
+            var toDelete = await _context.HistoricosAportes
+                .Where(a => a.PlanejamentoId == planejamentoId && (a.ParticipanteId == null || a.ParticipanteId == string.Empty))
+                .ToListAsync();
+
+            if (toDelete.Any())
+            {
+                _context.HistoricosAportes.RemoveRange(toDelete);
+                await _context.SaveChangesAsync();
+            }
+        }
+
+        public async Task DeletePorPessoaByPlanejamentoIdAsync(string planejamentoId)
+        {
+            if (string.IsNullOrEmpty(planejamentoId) || !ObjectId.TryParse(planejamentoId, out _))
+                return;
+
+            var toDelete = await _context.HistoricosAportes
+                .Where(a => a.PlanejamentoId == planejamentoId && a.ParticipanteId != null && a.ParticipanteId != string.Empty)
+                .ToListAsync();
+
+            if (toDelete.Any())
+            {
+                _context.HistoricosAportes.RemoveRange(toDelete);
+                await _context.SaveChangesAsync();
+            }
+        }
     }
 }

@@ -20,6 +20,7 @@ interface PlanState {
   diasDoAportePorMes: Record<number, number>;
   lastCalculatedPayloadStr: string | null;
   lastSavedDraftPayloadStr: string | null;
+  hydratedDraftData: unknown | null;
 
   // Setters
   setObjetivo: (objetivo: Partial<SimInput> | null | ((prev: Partial<SimInput> | null) => Partial<SimInput> | null)) => void;
@@ -59,6 +60,7 @@ const initialState = {
   diasDoAportePorMes: {} as Record<number, number>,
   lastCalculatedPayloadStr: null as string | null,
   lastSavedDraftPayloadStr: null as string | null,
+  hydratedDraftData: null as unknown | null,
 };
 
 export const usePlanStore = create<PlanState>()(

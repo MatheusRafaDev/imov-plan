@@ -23,7 +23,7 @@ namespace ImovPlan.Infrastructure.Repositories
             if (string.IsNullOrEmpty(id) || !ObjectId.TryParse(id, out _))
                 return null;
 
-            return await _context.Planejamentos.FirstOrDefaultAsync(o => o.Id == id);
+            return await _context.Planejamentos.AsNoTracking().FirstOrDefaultAsync(o => o.Id == id);
         }
 
         public async Task<Planejamento?> GetBySessionIdAsync(string sessionId)
@@ -31,7 +31,7 @@ namespace ImovPlan.Infrastructure.Repositories
             if (string.IsNullOrEmpty(sessionId))
                 return null;
 
-            return await _context.Planejamentos.FirstOrDefaultAsync(o => o.SessionId == sessionId && o.Status == "Draft");
+            return await _context.Planejamentos.AsNoTracking().FirstOrDefaultAsync(o => o.SessionId == sessionId && o.Status == "Draft");
         }
 
         public async Task<Planejamento?> GetByUsuarioIdAsync(string usuarioId)
@@ -40,6 +40,7 @@ namespace ImovPlan.Infrastructure.Repositories
                 return null;
 
             return await _context.Planejamentos
+                .AsNoTracking()
                 .Where(p => p.UsuarioId == usuarioId)
                 .OrderByDescending(p => p.CreatedAt)
                 .FirstOrDefaultAsync();
@@ -51,6 +52,7 @@ namespace ImovPlan.Infrastructure.Repositories
                 return new List<Planejamento>();
 
             return await _context.Planejamentos
+                .AsNoTracking()
                 .Where(p => p.UsuarioId == usuarioId)
                 .OrderByDescending(p => p.CreatedAt)
                 .ToListAsync();
@@ -87,6 +89,8 @@ namespace ImovPlan.Infrastructure.Repositories
                 existing.MesesConcluidos = planejamento.MesesConcluidos;
                 existing.TipoInvestimento = planejamento.TipoInvestimento;
                 existing.Status = planejamento.Status;
+                existing.UsuarioId = planejamento.UsuarioId;
+                existing.SessionId = planejamento.SessionId;
                 existing.Estado = planejamento.Estado;
                 existing.Cidade = planejamento.Cidade;
 
@@ -103,7 +107,15 @@ namespace ImovPlan.Infrastructure.Repositories
                     }
                     else
                     {
-                        existing.CustosCompra = planejamento.CustosCompra;
+                        existing.CustosCompra = new CustosCompra
+                        {
+                            ValorEntrada = planejamento.CustosCompra.ValorEntrada,
+                            TotalNecessario = planejamento.CustosCompra.TotalNecessario,
+                            CustoITBI = planejamento.CustosCompra.CustoITBI,
+                            CustoEscritura = planejamento.CustosCompra.CustoEscritura,
+                            CustoRegistro = planejamento.CustosCompra.CustoRegistro,
+                            CalculadoEm = planejamento.CustosCompra.CalculadoEm
+                        };
                     }
                 }
                 else

@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -43,20 +44,28 @@ namespace ImovPlan.API.Controllers
         [HttpPost("register")]
         public async Task<IActionResult> Register([FromBody] RegisterRequest request)
         {
-            var existing = await _usuarioRepository.GetByEmailAsync(request.Email);
+            var normalizedEmail = (request.Email ?? string.Empty).Trim().ToLowerInvariant();
+            var existing = await _usuarioRepository.GetByEmailAsync(normalizedEmail);
             if (existing != null)
                 return BadRequest(new { message = "Nao foi possivel concluir o cadastro. Verifique os dados informados." });
 
             DateTime? parsedNascimento = null;
-            if (DateTime.TryParse(request.DataNascimento, out var parsed))
+            if (!string.IsNullOrWhiteSpace(request.DataNascimento))
             {
-                parsedNascimento = parsed;
+                if (DateTime.TryParseExact(request.DataNascimento, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsedExact))
+                {
+                    parsedNascimento = parsedExact;
+                }
+                else if (DateTime.TryParse(request.DataNascimento, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var parsed))
+                {
+                    parsedNascimento = parsed.Date;
+                }
             }
 
             var user = new Usuario
             {
-                Nome = request.Name ?? string.Empty,
-                Email = request.Email,
+                Nome = (request.Name ?? string.Empty).Trim(),
+                Email = normalizedEmail,
                 PasswordHash = HashPassword(request.Password),
                 DataNascimento = parsedNascimento,
                 Role = "User",
@@ -78,7 +87,8 @@ namespace ImovPlan.API.Controllers
         [HttpPost("login")]
         public async Task<IActionResult> Login([FromBody] LoginRequest request)
         {
-            var user = await _usuarioRepository.GetByEmailAsync(request.Email);
+            var normalizedEmail = (request.Email ?? string.Empty).Trim().ToLowerInvariant();
+            var user = await _usuarioRepository.GetByEmailAsync(normalizedEmail);
             if (user == null)
                 return Unauthorized(new { message = "Email ou senha invalidos." });
 
@@ -129,8 +139,8 @@ namespace ImovPlan.API.Controllers
         {
             try
             {
-                var clientId = _configuration["GOOGLE_CLIENT_ID"];
-                if (string.IsNullOrEmpty(clientId))
+                var clientId = _configuration["GOOGLE_CLIENT_ID"] ?? _configuration["Google:ClientId"];
+                if (string.IsNullOrWhiteSpace(clientId))
                 {
                     return StatusCode(500, new { message = "Google Client ID nao configurado no servidor." });
                 }
@@ -155,7 +165,8 @@ namespace ImovPlan.API.Controllers
                     return Unauthorized(new { message = "E-mail do Google nao verificado." });
                 }
 
-                var user = await _usuarioRepository.GetByEmailAsync(payload.Email);
+                var normalizedGoogleEmail = (payload.Email ?? string.Empty).Trim().ToLowerInvariant();
+                var user = await _usuarioRepository.GetByEmailAsync(normalizedGoogleEmail);
 
                 if (user == null)
                 {
@@ -163,16 +174,16 @@ namespace ImovPlan.API.Controllers
                     user = new Usuario
                     {
                         Nome = payload.Name ?? "Usuario Google",
-                        Email = payload.Email,
+                        Email = normalizedGoogleEmail,
                         PasswordHash = "", // Sem senha para login social
                         Role = "User",
                         Provider = "google"
                     };
 
                     var birthDate = payload.GetType().GetProperty("birthdate")?.GetValue(payload)?.ToString();
-                    if (!string.IsNullOrEmpty(birthDate) && DateTime.TryParse(birthDate, out var parsedBirthDate))
+                    if (!string.IsNullOrEmpty(birthDate) && DateTime.TryParse(birthDate, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var parsedBirthDate))
                     {
-                        user.DataNascimento = parsedBirthDate;
+                        user.DataNascimento = parsedBirthDate.Date;
                     }
 
                     await _usuarioRepository.CreateAsync(user);
@@ -209,7 +220,8 @@ namespace ImovPlan.API.Controllers
         [HttpPost("forgot-password")]
         public async Task<IActionResult> ForgotPassword([FromBody] ForgotPasswordRequest request)
         {
-            var user = await _usuarioRepository.GetByEmailAsync(request.Email);
+            var normalizedEmail = (request.Email ?? string.Empty).Trim().ToLowerInvariant();
+            var user = await _usuarioRepository.GetByEmailAsync(normalizedEmail);
 
             if (user == null)
             {
@@ -346,20 +358,18 @@ namespace ImovPlan.API.Controllers
         private void SetTokenCookie(string token, bool isMobile = false)
         {
             var cookieOptions = CreateTokenCookieOptions();
-            cookieOptions.Expires = isMobile ? DateTime.UtcNow.AddDays(3650) : DateTime.UtcNow.AddDays(7);
+            cookieOptions.Expires = isMobile ? DateTime.UtcNow.AddDays(30) : DateTime.UtcNow.AddDays(7);
             Response.Cookies.Append("token", token, cookieOptions);
         }
 
         private Microsoft.AspNetCore.Http.CookieOptions CreateTokenCookieOptions()
         {
             var configuredSecure = _configuration.GetValue<bool?>("Auth:CookieSecure");
-            var forwardedProto = Request.Headers["X-Forwarded-Proto"].ToString();
-            var isHttps = Request.IsHttps || string.Equals(forwardedProto, "https", StringComparison.OrdinalIgnoreCase);
 
             return new Microsoft.AspNetCore.Http.CookieOptions
             {
                 HttpOnly = true,
-                Secure = configuredSecure ?? isHttps,
+                Secure = configuredSecure ?? Request.IsHttps,
                 SameSite = Microsoft.AspNetCore.Http.SameSiteMode.Lax,
                 Path = "/"
             };

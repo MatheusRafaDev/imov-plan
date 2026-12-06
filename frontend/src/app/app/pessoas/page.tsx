@@ -65,6 +65,7 @@ export default function PessoasPage() {
   }, [planoId, objetivo, cenario, router, isLoading]);
 
   useEffect(() => {
+    if (isLoading) return;
     if (pessoas.length === 0 && user && planoId && !wasInitialized.current) {
       const defaultPessoa: Pessoa = {
         id: generateObjectId(),
@@ -78,10 +79,11 @@ export default function PessoasPage() {
         valorInicial: totalObjetivo,
         valorAtual: totalObjetivo,
       };
+      wasInitialized.current = true;
       setPessoas([defaultPessoa]);
       saveDraft({ pessoas: [defaultPessoa] });
     }
-  }, [user, pessoas.length, setPessoas, planoId, saveDraft, totalObjetivo]);
+  }, [isLoading, user, pessoas.length, setPessoas, planoId, saveDraft, totalObjetivo]);
 
   const prosseguir = async () => {
     try {
@@ -205,7 +207,9 @@ export default function PessoasPage() {
       gastos_mensais: form.usar_gastos_detalhados ? gastosTotais : (Number(form.gastos_mensais) || 0),
       usar_gastos_detalhados: form.usar_gastos_detalhados,
       gastos_detalhados: form.gastos_detalhados,
-      aporte_mensal: Number(form.aporte_mensal) || Math.round(sobra),
+      aporte_mensal: form.aporte_mensal !== "" && form.aporte_mensal !== undefined
+        ? Number(form.aporte_mensal)
+        : Math.round(sobra),
       diaAporte: Number(form.diaAporte) || 5,
       valorInicial: formValorInicial,
       valorAtual: formValorInicial,
@@ -256,45 +260,44 @@ export default function PessoasPage() {
   }, 1200);
 
   const atualizarPessoa = (pId: string, patch: Partial<Pessoa>) => {
-    setPessoas((prev) => {
-      const arr = [...prev];
-      const idx = arr.findIndex(p => p.id === pId);
-      if (idx === -1) return prev;
+    const currentState = usePlanStore.getState();
+    const prev = currentState.pessoas;
+    const idx = prev.findIndex((p) => p.id === pId);
+    if (idx === -1) return;
 
-      const updated = { ...arr[idx], ...patch };
+    const arr = [...prev];
+    const updated = { ...arr[idx], ...patch };
 
-      if (updated.usar_gastos_detalhados && patch.gastos_detalhados !== undefined) {
-        updated.gastos_mensais = calcularGastos(updated);
-      } else if (patch.usar_gastos_detalhados !== undefined) {
-        updated.gastos_mensais = calcularGastos(updated);
+    if (updated.usar_gastos_detalhados && patch.gastos_detalhados !== undefined) {
+      updated.gastos_mensais = calcularGastos(updated);
+    } else if (patch.usar_gastos_detalhados !== undefined) {
+      updated.gastos_mensais = calcularGastos(updated);
+    }
+
+    arr[idx] = updated;
+
+    let nextObjetivo = currentState.objetivo;
+    if (patch.valorInicial !== undefined || patch.valorAtual !== undefined) {
+      const novoValorNum = Number(patch.valorAtual ?? patch.valorInicial ?? 0);
+      updated.valorInicial = patch.valorInicial !== undefined ? patch.valorInicial : (patch.valorAtual ?? novoValorNum);
+      updated.valorAtual = patch.valorAtual !== undefined ? patch.valorAtual : (patch.valorInicial ?? novoValorNum);
+      if (!patch.dataValorAtual && !updated.dataValorAtual) {
+        updated.dataValorAtual = new Date().toISOString();
+      } else if (patch.dataValorAtual) {
+        updated.dataValorAtual = patch.dataValorAtual;
       }
 
-      let nextObjetivo = objetivo;
-      if (patch.valorInicial !== undefined || patch.valorAtual !== undefined) {
-        const novoValorNum = Number(patch.valorAtual ?? patch.valorInicial ?? 0);
-        updated.valorInicial = patch.valorInicial !== undefined ? patch.valorInicial : (patch.valorAtual ?? novoValorNum);
-        updated.valorAtual = patch.valorAtual !== undefined ? patch.valorAtual : (patch.valorInicial ?? novoValorNum);
-        if (!patch.dataValorAtual && !updated.dataValorAtual) {
-          updated.dataValorAtual = new Date().toISOString();
-        } else if (patch.dataValorAtual) {
-          updated.dataValorAtual = patch.dataValorAtual;
-        }
+      const newSum = arr.reduce((s, p) => {
+        const val = p.valorAtual ?? p.valorInicial ?? 0;
+        return s + (val || 0);
+      }, 0);
+      nextObjetivo = currentState.objetivo ? { ...currentState.objetivo, valorJaGuardado: newSum } : null;
+      setObjetivo(nextObjetivo);
+    }
 
-        const newSum = arr.reduce((s, p, i) => {
-          const val = i === idx ? (updated.valorAtual ?? updated.valorInicial ?? 0) : (p.valorAtual ?? p.valorInicial ?? 0);
-          return s + (val || 0);
-        }, 0);
-        setObjetivo(prev => prev ? { ...prev, valorJaGuardado: newSum } : null);
-        nextObjetivo = objetivo ? { ...objetivo, valorJaGuardado: newSum } : null;
-      }
-
-      arr[idx] = updated;
-
-      saveDraft({ pessoas: arr, objetivo: nextObjetivo || undefined });
-      debouncedRecalcularSimulacao();
-
-      return arr;
-    });
+    setPessoas(arr);
+    saveDraft({ pessoas: arr, objetivo: nextObjetivo || undefined });
+    debouncedRecalcularSimulacao();
   };
 
   const gastosTotaisForm = calcularGastos(form);

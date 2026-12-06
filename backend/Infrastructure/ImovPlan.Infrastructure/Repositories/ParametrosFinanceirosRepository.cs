@@ -28,6 +28,7 @@ namespace ImovPlan.Infrastructure.Repositories
             }
 
             var parametros = await _context.ParametrosFinanceiros
+                .AsNoTracking()
                 .FirstOrDefaultAsync(p => p.Ativo && p.Codigo == "default");
 
             if (parametros != null)
@@ -39,18 +40,20 @@ namespace ImovPlan.Infrastructure.Repositories
             parametros = ParametrosFinanceiros.Default();
             _context.ParametrosFinanceiros.Add(parametros);
             await _context.SaveChangesAsync();
+            _context.Entry(parametros).State = EntityState.Detached;
             _cache.Set(CacheKey, parametros, TimeSpan.FromMinutes(30));
             return parametros;
         }
 
         public async Task<ParametrosFinanceiros> UpsertAsync(ParametrosFinanceiros parametros)
         {
-            var existing = await _context.ParametrosFinanceiros
-                .FirstOrDefaultAsync(p => p.Codigo == (parametros.Codigo == string.Empty ? "default" : parametros.Codigo));
-
-            parametros.Codigo = string.IsNullOrWhiteSpace(parametros.Codigo) ? "default" : parametros.Codigo;
+            var codigo = string.IsNullOrWhiteSpace(parametros.Codigo) ? "default" : parametros.Codigo.Trim();
+            parametros.Codigo = codigo;
             parametros.Ativo = true;
             parametros.AtualizadoEm = DateTime.UtcNow;
+
+            var existing = await _context.ParametrosFinanceiros
+                .FirstOrDefaultAsync(p => p.Codigo == codigo);
 
             if (existing == null)
             {
@@ -66,6 +69,8 @@ namespace ImovPlan.Infrastructure.Repositories
             existing.PrazoMaxSimulacaoMeses = parametros.PrazoMaxSimulacaoMeses;
             existing.PrazoFinanciamentoPadraoMeses = parametros.PrazoFinanciamentoPadraoMeses;
             existing.TaxaFinanciamentoAnualPadrao = parametros.TaxaFinanciamentoAnualPadrao;
+            existing.TaxaMcmvAnualPadrao = parametros.TaxaMcmvAnualPadrao;
+            existing.TaxaSbpeAnualPadrao = parametros.TaxaSbpeAnualPadrao;
             existing.LimiteComprometimentoRenda = parametros.LimiteComprometimentoRenda;
             existing.FgtsPercentualParcela = parametros.FgtsPercentualParcela;
             existing.CustoItbiPadrao = parametros.CustoItbiPadrao;

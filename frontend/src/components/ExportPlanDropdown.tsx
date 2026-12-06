@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useRef, useEffect, useCallback } from "react";
+import React, { useState, useRef, useEffect, useCallback, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { Download, FileSpreadsheet, FileText, ChevronDown, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -22,6 +22,8 @@ export interface ExportPlanDropdownProps {
   label?: string;
   align?: "left" | "right";
 }
+
+const emptySubscribe = () => () => {};
 
 export function ExportPlanDropdown({
   objetivo: propObjetivo,
@@ -47,15 +49,15 @@ export function ExportPlanDropdown({
   const [isOpen, setIsOpen] = useState(false);
   const [isExportingExcel, setIsExportingExcel] = useState(false);
   const [isExportingCSV, setIsExportingCSV] = useState(false);
-  const [mounted, setMounted] = useState(false);
+  const mounted = useSyncExternalStore(
+    emptySubscribe,
+    () => true,
+    () => false
+  );
 
   const buttonRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const [portalPos, setPortalPos] = useState({ top: 0, left: 0, width: 320 });
-
-  useEffect(() => {
-    setMounted(true);
-  }, []);
 
   const updatePos = useCallback(() => {
     if (!buttonRef.current) return;

@@ -41,11 +41,15 @@ export const AppShell = ({ children }: { children: ReactNode }) => {
     if (targetPath === "/app/planejamento" || targetPath === "/app/resultado") {
       // Não damos preventDefault para a navegação ser instantânea.
       // Dispara o salvamento e recálculo em background.
-      salvarPlano().then((savedId) => {
-        if (savedId && !savedId.startsWith("local-draft")) {
-          calcularBackend(savedId);
-        }
-      });
+      salvarPlano()
+        .then((savedId) => {
+          if (savedId && !savedId.startsWith("local-draft")) {
+            return calcularBackend(savedId);
+          }
+        })
+        .catch((err) => {
+          console.warn("[AppShell] Erro ao salvar/recalcular em background:", err);
+        });
     }
   };
 

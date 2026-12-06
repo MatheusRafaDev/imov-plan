@@ -101,12 +101,18 @@ export default function AuthPage() {
             callback: async (response: any) => {
               if (response.credential && googleCredentialInFlight.current !== response.credential) {
                 googleCredentialInFlight.current = response.credential;
-                const result = await loginWithGoogleRef.current(response.credential);
-                if (result.success) {
-                  toast.success("Login realizado com sucesso!");
-                  routerRef.current.replace("/app/imovel");
-                } else {
-                  setGeneralError(result.error || "Erro ao fazer login com Google");
+                try {
+                  const result = await loginWithGoogleRef.current(response.credential);
+                  if (result.success) {
+                    toast.success("Login realizado com sucesso!");
+                    routerRef.current.replace("/app/imovel");
+                  } else {
+                    googleCredentialInFlight.current = null;
+                    setGeneralError(result.error || "Erro ao fazer login com Google");
+                  }
+                } catch {
+                  googleCredentialInFlight.current = null;
+                  setGeneralError("Erro ao fazer login com Google");
                 }
               }
             },
@@ -176,17 +182,28 @@ export default function AuthPage() {
       if (!dataNascimento) {
         errors.dataNascimento = "A data de nascimento é obrigatória.";
       } else {
-        const parsedDate = new Date(dataNascimento);
-        const today = new Date();
+        const match = dataNascimento.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+        const year = match ? parseInt(match[1], 10) : NaN;
+        const month = match ? parseInt(match[2], 10) : NaN;
+        const day = match ? parseInt(match[3], 10) : NaN;
+        const parsedDate = match ? new Date(year, month - 1, day) : new Date(NaN);
+        const isValidCalendarDate =
+          !isNaN(parsedDate.getTime()) &&
+          parsedDate.getFullYear() === year &&
+          parsedDate.getMonth() === month - 1 &&
+          parsedDate.getDate() === day;
 
-        if (isNaN(parsedDate.getTime())) {
+        const now = new Date();
+        const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+
+        if (!isValidCalendarDate) {
           errors.dataNascimento = "Formato de data inválido.";
         } else if (parsedDate > today) {
           errors.dataNascimento = "A data de nascimento não pode ser no futuro.";
         } else {
-          let age = today.getFullYear() - parsedDate.getFullYear();
-          const monthDiff = today.getMonth() - parsedDate.getMonth();
-          if (monthDiff < 0 || (monthDiff === 0 && today.getDate() < parsedDate.getDate())) {
+          let age = today.getFullYear() - year;
+          const monthDiff = (today.getMonth() + 1) - month;
+          if (monthDiff < 0 || (monthDiff === 0 && today.getDate() < day)) {
             age--;
           }
 

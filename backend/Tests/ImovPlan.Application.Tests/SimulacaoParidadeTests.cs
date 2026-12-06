@@ -76,12 +76,13 @@ namespace ImovPlan.Application.Tests
             {
                 // Setup mock do participante com PatrimonioInicial para alinhar com frontend
                 var participanteId = "p1";
+                var planoId = "plan_" + cenario.Name;
                 _participanteRepoMock.Setup(r => r.GetByIdAsync(participanteId))
-                    .ReturnsAsync(new Participante { Id = participanteId, PatrimonioInicial = new PatrimonioInicial { Valor = cenario.Input.ValorJaGuardado } });
+                    .ReturnsAsync(new Participante { Id = participanteId, PlanejamentoId = planoId, PatrimonioInicial = new PatrimonioInicial { Valor = cenario.Input.ValorJaGuardado } });
 
                 var planejamento = new Planejamento
                 {
-                    Id = "plan_" + cenario.Name,
+                    Id = planoId,
                     PrazoMaxMeses = cenario.Input.PrazoMaxMeses,
                     ParticipantesIds = new List<string> { participanteId },
                     DataInicio = DateTime.Parse(cenario.Input.DataInicio),

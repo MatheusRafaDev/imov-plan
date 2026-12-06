@@ -13,6 +13,9 @@ interface FinancialSummaryCardProps {
 export function FinancialSummaryCard({ summary }: FinancialSummaryCardProps) {
   if (!summary) return null;
 
+  const totalRetirado = summary.totalRetirado || 0;
+  const totalAportesBruto = summary.totalInvestido - summary.valorJaGuardado + totalRetirado;
+
   return (
     <Card className="p-6 border-border/50 rounded-xl">
       <div className="flex items-center gap-2 mb-6">
@@ -28,7 +31,7 @@ export function FinancialSummaryCard({ summary }: FinancialSummaryCardProps) {
         
         <div className="flex flex-wrap justify-between items-center gap-2 py-4 border-b border-border/40">
           <span className="text-muted-foreground">Aportes Regulares + Extras</span>
-          <span className="font-medium"><Currency value={summary.totalInvestido - summary.valorJaGuardado} /></span>
+          <span className="font-medium"><Currency value={totalAportesBruto} /></span>
         </div>
 
         <div className="flex flex-wrap justify-between items-center gap-2 py-4 border-b border-border/40">

@@ -17,9 +17,9 @@ namespace ImovPlan.API.Services
 
         public string GenerateJwtToken(string userId, string role, bool isMobile = false)
         {
-            var jwtKey = _configuration["JWT_SECRET"]!; // Validado no startup — nunca é null se chegou aqui
-            var jwtIssuer = _configuration["JWT_ISSUER"] ?? "ImovPlanAPI";
-            var jwtAudience = _configuration["JWT_AUDIENCE"] ?? "ImovPlanClient";
+            var jwtKey = (_configuration["JWT_SECRET"] ?? _configuration["JWT:Key"])!; // Validado no startup
+            var jwtIssuer = _configuration["JWT_ISSUER"] ?? _configuration["JWT:Issuer"] ?? "ImovPlanAPI";
+            var jwtAudience = _configuration["JWT_AUDIENCE"] ?? _configuration["JWT:Audience"] ?? "ImovPlanClient";
 
             var securityKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtKey));
             var credentials = new SigningCredentials(securityKey, SecurityAlgorithms.HmacSha256);
@@ -32,7 +32,10 @@ namespace ImovPlan.API.Services
                 new Claim(ClaimTypes.Role, role)
             };
 
-            var expirationHours = isMobile ? 87600 : (_configuration.GetValue<int?>("Jwt:ExpirationInHours") ?? 168); // 10 years or 7 days default
+            // Limite máximo de 30 dias (720h) para mobile e 7 dias (168h) padrão para desktop
+            var defaultHours = _configuration.GetValue<int?>("Jwt:ExpirationInHours") ?? 168;
+            var mobileHours = Math.Clamp(_configuration.GetValue<int?>("Jwt:MobileExpirationInHours") ?? 720, 24, 720);
+            var expirationHours = isMobile ? mobileHours : Math.Clamp(defaultHours, 1, 720);
 
             var token = new JwtSecurityToken(
                 issuer: jwtIssuer,

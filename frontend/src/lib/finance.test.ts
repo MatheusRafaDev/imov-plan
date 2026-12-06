@@ -12,6 +12,7 @@ import {
   calcularSaldoCompostoDiario,
   gerarMarcosEvolucaoDiaria,
   calcularEvolucaoDiariaDoMes,
+  mesDaSimulacaoParaData,
   mesesEntre,
   formatBrlCompact
 } from './finance';
@@ -451,6 +452,146 @@ describe('finance.ts unit tests', () => {
     expect(formatBrlCompact(150000)).toBe('R$ 150.000');
     expect(formatBrlCompact(1500000)).toBe('R$ 1,5M');
     expect(formatBrlCompact(-5000)).toBe('-R$ 5.000');
+  });
+
+  test('simular calcula reducaoImovelNecessaria corretamente via busca binária quando a meta não é atingida', () => {
+    const res = simular({
+      valorImovel: 500000,
+      percentualEntrada: 20,
+      percentualCustosExtras: 0,
+      valorJaGuardado: 0,
+      aporteMensalTotal: 5000,
+      taxaCdiAnual: 0,
+      percentualCdi: 100,
+      aportesExtras: [],
+      prazoMaxMeses: 10,
+      dataInicio: new Date('2026-01-01T12:00:00'),
+    });
+
+    // Em 10 meses a R$ 5.000 = R$ 50.000 acumulados -> comporta 20% de R$ 250.000 (redução de R$ 250.000)
+    expect(res.atingiuMeta).toBe(false);
+    expect(res.sugestoes).toBeDefined();
+    expect(res.sugestoes!.reducaoImovelNecessaria).toBeGreaterThanOrEqual(249999);
+    expect(res.sugestoes!.reducaoImovelNecessaria).toBeLessThanOrEqual(250001);
+  });
+
+  test('simular não marca atingiuMeta fora de prazoMaxMeses por causa de padding', () => {
+    const res = simular({
+      valorImovel: 100000,
+      percentualEntrada: 12,
+      percentualCustosExtras: 0,
+      valorJaGuardado: 0,
+      aporteMensalTotal: 1000,
+      taxaCdiAnual: 0,
+      percentualCdi: 100,
+      aportesExtras: [],
+      prazoMaxMeses: 10,
+      dataInicio: new Date('2026-01-01T12:00:00'),
+    });
+
+    // Meta é 12.000; em 10 meses acumula apenas 10.000 -> NÃO atingiu no prazo
+    expect(res.atingiuMeta).toBe(false);
+    expect(res.mesAtingiuMeta).toBeUndefined();
+    expect(res.rows).toHaveLength(11); // Mês 0..10
+  });
+
+  test('calcularEvolucaoDiariaDoMes aplica alíquota de IR conforme mesSimulacao e isenta poupanca', () => {
+    const resMes1 = calcularEvolucaoDiariaDoMes({
+      dataReferencia: '2026-01-01',
+      saldoInicialMes: 100000,
+      aporteRegular: 0,
+      taxaCdiAnual: 12,
+      tipoInvestimento: 'cdb_100',
+      mesSimulacao: 1,
+    });
+
+    const resMes25 = calcularEvolucaoDiariaDoMes({
+      dataReferencia: '2028-01-01',
+      saldoInicialMes: 100000,
+      aporteRegular: 0,
+      taxaCdiAnual: 12,
+      tipoInvestimento: 'cdb_100',
+      mesSimulacao: 25,
+    });
+
+    // Mês 25 (>720 dias, IR 15%) deve render líquido mais do que Mês 1 (IR 22,5%) no mesmo mês calendário (Janeiro)
+    expect(resMes25.totalRendimentoMes).toBeGreaterThan(resMes1.totalRendimentoMes);
+
+    const resPoupanca = calcularEvolucaoDiariaDoMes({
+      dataReferencia: '2026-01-01',
+      saldoInicialMes: 100000,
+      aporteRegular: 0,
+      taxaCdiAnual: 12,
+      tipoInvestimento: 'poupanca',
+      mesSimulacao: 1,
+    });
+    const resCdb70 = calcularEvolucaoDiariaDoMes({
+      dataReferencia: '2026-01-01',
+      saldoInicialMes: 100000,
+      aporteRegular: 0,
+      taxaCdiAnual: 12,
+      tipoInvestimento: 'cdb_100',
+      percentualCdi: 70,
+      mesSimulacao: 1,
+    });
+    // Poupança (70% CDI isento de IR) rende mais líquido que CDB 70% CDI tributado a 22,5%
+    expect(resPoupanca.totalRendimentoMes).toBeGreaterThan(resCdb70.totalRendimentoMes);
+  });
+
+  test('calcularEvolucaoDiariaDoMes distribui extras e retiradas Conjunto proporcionalmente e subtrai retiradas de totalAportesMes', () => {
+    const res = calcularEvolucaoDiariaDoMes({
+      dataReferencia: '2026-05-01',
+      saldoInicialMes: 10000,
+      saldosIniciaisPorPessoa: { p1: 6000, p2: 4000 },
+      aporteRegular: 0,
+      taxaCdiAnual: 0,
+      aportesParticipantes: [
+        { pessoaId: 'p1', pessoaNome: 'Ana', valor: 0, diaAporte: 5 },
+        { pessoaId: 'p2', pessoaNome: 'Beto', valor: 0, diaAporte: 5 },
+      ],
+      aportesExtras: [
+        { data: '2026-05-10', valor: 2000, origem: 'Bônus Conjunto', tipo: 'aporte' },
+        { data: '2026-05-15', valor: 1000, origem: 'Emergência', tipo: 'retirada' },
+      ],
+    });
+
+    expect(res.totalAportesExtras).toBe(2000);
+    expect(res.totalRetiradasMes).toBe(1000);
+    expect(res.totalAportesMes).toBe(1000);
+
+    const ultimoDia = res.dias[res.dias.length - 1];
+    const somaParticipantes = (ultimoDia.saldoPorPessoa!['p1'] || 0) + (ultimoDia.saldoPorPessoa!['p2'] || 0);
+    expect(somaParticipantes).toBeCloseTo(ultimoDia.saldoFinal, 2);
+    expect(ultimoDia.saldoFinal).toBeCloseTo(11000, 2);
+
+    const dia15 = res.dias.find((d) => d.dia === 15)!;
+    expect(dia15.detalhesExtras[0].tipo).toBe('retirada');
+  });
+
+  test('checkpoint em mês futuro reconcilia saldo em vez de somar por cima dos aportes acumulados', () => {
+    const res = simular({
+      valorImovel: 100000,
+      percentualEntrada: 20,
+      percentualCustosExtras: 0,
+      valorJaGuardado: 1000,
+      aporteMensalTotal: 1000,
+      taxaCdiAnual: 0,
+      percentualCdi: 100,
+      aportesExtras: [],
+      prazoMaxMeses: 3,
+      mesesExtrasAposMeta: 0,
+      dataInicio: new Date('2026-07-01T12:00:00'),
+      checkpoints: [{ valorInicial: 1000, valorAtual: 2500, dataValorAtual: '2026-09-15' }],
+    });
+
+    // Mês 0 (Jul): 0; Mês 1 (Ago): 1000; Mês 2 (Set): reconciliado para 2500 + aporte do mês 1000 = 3500 (não 4500!)
+    expect(res.rows[2].saldoAcumulado).toBe(3500);
+  });
+
+  test('mesDaSimulacaoParaData não desloca timestamps UTC meia-noite', () => {
+    const inicio = new Date(2026, 3, 1, 12, 0, 0); // Abril 2026
+    expect(mesDaSimulacaoParaData('2026-04-01T00:00:00Z', inicio)).toBe(0);
+    expect(mesDaSimulacaoParaData('2026-05-01T00:00:00.000Z', inicio)).toBe(1);
   });
 });
 

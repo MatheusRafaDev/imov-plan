@@ -336,7 +336,7 @@ export default function ObjetivoPage() {
                   <MoneyInput
                     variant="money"
                     min={0}
-                    max={form.valor_imovel === "" ? undefined : form.valor_imovel}
+                    max={Number(form.valor_imovel) > 0 ? Number(form.valor_imovel) : undefined}
                     value={form.valor_ja_guardado}
                     onChange={(v) => updateForm({ valor_ja_guardado: v }, true)}
                   />

@@ -1,9 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQueries, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/context/AuthContext";
 import { usePlanos, useCriarPlano, useExcluirPlano, useRenomearPlano } from "@/hooks/usePlanos";
 import { Card } from "@/components/ui/card";
@@ -47,62 +47,27 @@ export default function PlanosPage() {
   const [nomeTemp, setNomeTemp] = useState("");
   const [salvandoNome, setSalvandoNome] = useState(false);
   const [planoAExcluir, setPlanoAExcluir] = useState<{id: string, nome: string} | null>(null);
-  const [simulacoes, setSimulacoes] = useState<Record<string, BackendSimulacaoResult>>({});
-  const [carregandoSimulacoes, setCarregandoSimulacoes] = useState(false);
 
-  useEffect(() => {
-    if (planos.length === 0) return;
+  const simulacoesQueries = useQueries({
+    queries: planos.map((plano) => ({
+      queryKey: ["simulacao", plano.id] as const,
+      queryFn: () => SimulacaoService.getUltimaSimulacao(plano.id),
+      staleTime: 5 * 60 * 1000,
+    })),
+  });
 
-    let active = true;
-
-    // 1. Carregamento instantâneo do cache do React Query (se já visitado ou do plano ativo)
-    const cachedMap: Record<string, BackendSimulacaoResult> = {};
-    planos.forEach((plano) => {
-      const cached = queryClient.getQueryData<BackendSimulacaoResult>(['simulacao', plano.id]);
-      if (cached) {
-        cachedMap[plano.id] = cached;
+  const simulacoes = useMemo(() => {
+    const map: Record<string, BackendSimulacaoResult> = {};
+    planos.forEach((plano, idx) => {
+      const data = simulacoesQueries[idx]?.data;
+      if (data) {
+        map[plano.id] = data;
       }
     });
+    return map;
+  }, [planos, simulacoesQueries]);
 
-    if (Object.keys(cachedMap).length > 0) {
-      setSimulacoes((prev) => ({ ...cachedMap, ...prev }));
-    }
-
-    // Se todos os planos já estavam em cache, não precisa exibir skeleton
-    const faltamBuscar = planos.filter((p) => !cachedMap[p.id]);
-    if (faltamBuscar.length === 0) {
-      setCarregandoSimulacoes(false);
-      return;
-    }
-
-    setCarregandoSimulacoes(true);
-
-    // 2. Busca com streaming progressivo por plano (cada card atualiza assim que responder)
-    const fetchPromises = planos.map(async (plano) => {
-      try {
-        const result = await queryClient.fetchQuery({
-          queryKey: ['simulacao', plano.id],
-          queryFn: () => SimulacaoService.getUltimaSimulacao(plano.id),
-          staleTime: 5 * 60 * 1000,
-        });
-        if (active && result) {
-          setSimulacoes((prev) => ({ ...prev, [plano.id]: result }));
-        }
-      } catch (err) {
-        console.error(`Erro ao carregar simulação do plano ${plano.id}`, err);
-      }
-    });
-
-    Promise.allSettled(fetchPromises).then(() => {
-      if (active) {
-        setCarregandoSimulacoes(false);
-      }
-    });
-
-    return () => {
-      active = false;
-    };
-  }, [planos, queryClient]);
+  const carregandoSimulacoes = simulacoesQueries.some((q) => q.isLoading);
 
   const handleTrocar = async (id: string) => {
     if (id === planoId) {
@@ -148,11 +113,7 @@ export default function PlanosPage() {
       const planoExcluidoEraAtivo = planoAExcluir.id === planoId;
       const outrosPlanos = planos.filter((plano) => plano.id !== planoAExcluir.id);
 
-      setSimulacoes(prev => {
-        const updated = { ...prev };
-        delete updated[planoAExcluir.id];
-        return updated;
-      });
+      queryClient.removeQueries({ queryKey: ["simulacao", planoAExcluir.id] });
 
       if (planoExcluidoEraAtivo) {
         if (outrosPlanos.length > 0) {
@@ -214,9 +175,21 @@ export default function PlanosPage() {
   let menorAporte = null;
 
   if (temMaisDeUmPlano && simVals.length >= 2) {
-    maisRapido = simVals.reduce((prev, curr) => (prev.mesesParaAtingir < curr.mesesParaAtingir ? prev : curr));
-    maiorLucro = simVals.reduce((prev, curr) => (prev.lucroLiquido > curr.lucroLiquido ? prev : curr));
-    menorAporte = simVals.reduce((prev, curr) => (prev.aporteMensalTotal < curr.aporteMensalTotal ? prev : curr));
+    const atingiram = simVals.filter((s) => s.atingiuMeta);
+    if (atingiram.length >= 1) {
+      maisRapido = atingiram.reduce((prev, curr) =>
+        prev.mesesParaAtingir < curr.mesesParaAtingir ? prev : curr
+      );
+    }
+    maiorLucro = simVals.reduce((prev, curr) =>
+      prev.lucroLiquido > curr.lucroLiquido ? prev : curr
+    );
+    const atingiramComAporte = atingiram.filter((s) => s.aporteMensalTotal > 0);
+    if (atingiramComAporte.length >= 1) {
+      menorAporte = atingiramComAporte.reduce((prev, curr) =>
+        prev.aporteMensalTotal < curr.aporteMensalTotal ? prev : curr
+      );
+    }
   }
 
   return (
@@ -439,7 +412,15 @@ export default function PlanosPage() {
                       <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">Prazo da meta</p>
                       <p className="font-display text-sm font-semibold text-foreground num mt-0.5 flex items-center gap-1">
                         <Clock className="h-3 w-3 text-muted-foreground inline" />
-                        <span>{sim ? `${sim.mesesParaAtingir} meses` : (plano.prazoMaxMeses ? `${plano.prazoMaxMeses} meses` : "-")}</span>
+                        <span>
+                          {sim
+                            ? sim.atingiuMeta
+                              ? `${sim.mesesParaAtingir} ${sim.mesesParaAtingir === 1 ? "mês" : "meses"}`
+                              : `Não atingida (>${sim.mesesParaAtingir}m)`
+                            : plano.prazoMaxMeses
+                              ? `${plano.prazoMaxMeses} meses`
+                              : "-"}
+                        </span>
                       </p>
                     </div>
                   </div>

@@ -1,5 +1,5 @@
-import { useState, useRef } from "react";
-import { usePlanLogic } from "@/hooks/usePlanLogic";;
+import { useState, useRef, useEffect } from "react";
+import { usePlanLogic } from "@/hooks/usePlanLogic";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Sparkles, Loader2, Bot, Building } from "lucide-react";
@@ -11,6 +11,12 @@ export function ConsultoriaCard() {
   const [loading, setLoading] = useState(false);
   const [report, setReport] = useState<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    return () => {
+      abortRef.current?.abort();
+    };
+  }, []);
 
   const buildPayload = () => ({
     pessoas: pessoas.map((p) => ({

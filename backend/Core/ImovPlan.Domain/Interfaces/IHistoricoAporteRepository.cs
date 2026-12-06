@@ -11,5 +11,7 @@ namespace ImovPlan.Domain.Interfaces
         Task UpsertByMesAsync(HistoricoAporte aporte);
         Task AddRangeAsync(IEnumerable<HistoricoAporte> aportes);
         Task DeleteByPlanejamentoIdAsync(string planejamentoId);
+        Task DeleteGlobaisByPlanejamentoIdAsync(string planejamentoId);
+        Task DeletePorPessoaByPlanejamentoIdAsync(string planejamentoId);
     }
 }

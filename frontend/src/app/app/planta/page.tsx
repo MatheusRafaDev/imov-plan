@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { usePlanStore } from "@/store/usePlanStore";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { MoneyInput } from "@/components/MoneyInput";
@@ -31,33 +32,84 @@ const SUGESTOES = [
   { descricao: "Parcelas Pós-Chaves (Financiamento)", tipo: "mensal" as TipoEvento, quantidade: 360 },
 ];
 
+function addMonthsClamped(isoDate: string, monthsToAdd: number): string {
+  const match = isoDate.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (!match) return isoDate;
+  const baseYear = parseInt(match[1], 10);
+  const baseMonth = parseInt(match[2], 10) - 1;
+  const baseDay = parseInt(match[3], 10);
+
+  const totalMonths = baseMonth + monthsToAdd;
+  const targetYear = baseYear + Math.floor(totalMonths / 12);
+  const targetMonth = ((totalMonths % 12) + 12) % 12;
+  const daysInTargetMonth = new Date(Date.UTC(targetYear, targetMonth + 1, 0)).getUTCDate();
+  const clampedDay = Math.min(baseDay, daysInTargetMonth);
+
+  return `${targetYear}-${String(targetMonth + 1).padStart(2, "0")}-${String(clampedDay).padStart(2, "0")}`;
+}
+
 function expandirEventos(eventos: EventoPlanta[]) {
   const linhas: { data: string; descricao: string; valor: number }[] = [];
   for (const ev of eventos) {
-    const base = new Date(ev.data + "T12:00:00");
     if (ev.tipo === "unico") {
       linhas.push({ data: ev.data, descricao: ev.descricao, valor: ev.valor });
     } else if (ev.tipo === "mensal") {
       for (let i = 0; i < ev.quantidade; i++) {
-        const d = new Date(base);
-        d.setMonth(d.getMonth() + i);
-        linhas.push({ data: d.toISOString().slice(0, 10), descricao: `${ev.descricao} ${i + 1}/${ev.quantidade}`, valor: ev.valor });
+        linhas.push({
+          data: addMonthsClamped(ev.data, i),
+          descricao: `${ev.descricao} ${i + 1}/${ev.quantidade}`,
+          valor: ev.valor,
+        });
       }
     } else if (ev.tipo === "semestral") {
       for (let i = 0; i < ev.quantidade; i++) {
-        const d = new Date(base);
-        d.setMonth(d.getMonth() + i * 6);
-        linhas.push({ data: d.toISOString().slice(0, 10), descricao: `${ev.descricao} ${i + 1}/${ev.quantidade}`, valor: ev.valor });
+        linhas.push({
+          data: addMonthsClamped(ev.data, i * 6),
+          descricao: `${ev.descricao} ${i + 1}/${ev.quantidade}`,
+          valor: ev.valor,
+        });
       }
     }
   }
   return linhas.sort((a, b) => a.data.localeCompare(b.data));
 }
 
+function loadStoredEventos(key: string): EventoPlanta[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const raw = window.localStorage.getItem(key);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
 export default function PlantaPage() {
   const router = useRouter();
+  const planoId = usePlanStore((state) => state.planoId);
+  const storageKey = `imovplan:planta-eventos:${planoId || "default"}`;
 
-  const [eventos, setEventos] = useState<EventoPlanta[]>([]);
+  const [storedKey, setStoredKey] = useState(storageKey);
+  const [eventos, setEventos] = useState<EventoPlanta[]>(() => loadStoredEventos(storageKey));
+
+  if (storageKey !== storedKey) {
+    setStoredKey(storageKey);
+    setEventos(loadStoredEventos(storageKey));
+  }
+
+  const persistEventos = (next: EventoPlanta[]) => {
+    setEventos(next);
+    if (typeof window !== "undefined") {
+      try {
+        window.localStorage.setItem(storageKey, JSON.stringify(next));
+      } catch {
+        // Ignore quota / storage errors
+      }
+    }
+  };
+
   const [form, setForm] = useState<Omit<EventoPlanta, "id">>({
     descricao: "",
     data: new Date().toISOString().slice(0, 10),
@@ -68,11 +120,11 @@ export default function PlantaPage() {
 
   const adicionarEvento = () => {
     if (!form.descricao || !form.valor || !form.data) return;
-    setEventos([...eventos, { ...form, id: Math.random().toString(36).slice(2) }]);
+    persistEventos([...eventos, { ...form, id: Math.random().toString(36).slice(2) }]);
     setForm({ descricao: "", data: form.data, tipo: "unico", valor: "" as unknown as number, quantidade: 1 });
   };
 
-  const removerEvento = (id: string) => setEventos(eventos.filter(e => e.id !== id));
+  const removerEvento = (id: string) => persistEventos(eventos.filter(e => e.id !== id));
 
   const usarSugestao = (s: typeof SUGESTOES[0]) => {
     setForm({ ...form, descricao: s.descricao, tipo: s.tipo, quantidade: s.quantidade });

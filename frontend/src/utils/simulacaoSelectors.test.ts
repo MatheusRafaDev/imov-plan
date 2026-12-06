@@ -1,5 +1,5 @@
-import { describe, it, expect } from "vitest";
-import { extractSaldoAtual, extractSimulacaoSummary } from "./simulacaoSelectors";
+import { describe, it, expect, vi, afterEach } from "vitest";
+import { extractSaldoAtual, extractSimulacaoSummary, extractChartData } from "./simulacaoSelectors";
 import { BackendSimulacaoResult } from "@/types/simulacao";
 import { getBrasiliaToday } from "./dates";
 
@@ -142,5 +142,125 @@ describe("simulacaoSelectors - extractSaldoAtual", () => {
 
     const summary = extractSimulacaoSummary(sim);
     expect(summary?.saldoAtual).toBe(saldoAtual);
+  });
+});
+
+describe("simulacaoSelectors - extractChartData e retiradas", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("contabiliza aportesExtras e retiradas no Mês 0 e subtrai retiradas nos meses seguintes", () => {
+    const sim: BackendSimulacaoResult = {
+      id: "1",
+      planejamentoId: "p1",
+      geradoEm: "2026-01-01T00:00:00Z",
+      origem: "teste",
+      versao: 1,
+      valorImovel: 300000,
+      totalNecessario: 75000,
+      valorJaGuardado: 20000,
+      aporteMensalTotal: 2000,
+      taxaCdiAnual: 10.5,
+      percentualCdi: 100,
+      mesesParaAtingir: 24,
+      dataPrevistaAlvo: "2028-01-01",
+      totalInvestido: 21500,
+      totalRetirado: 3500,
+      totalAcumulado: 22000,
+      lucroLiquido: 500,
+      atingiuMeta: false,
+      falta: 53000,
+      detalhesMensais: [
+        {
+          mes: 0,
+          dataReferencia: "2026-01-01",
+          aporteMensal: 0,
+          aportesExtras: 1500,
+          retiradas: 500,
+          rendimentoBruto: 0,
+          imposto: 0,
+          rendimentoLiquido: 0,
+          totalAcumulado: 21000,
+          participantes: [],
+        },
+        {
+          mes: 1,
+          dataReferencia: "2026-02-01",
+          aporteMensal: 2000,
+          aportesExtras: 1000,
+          retiradas: 3000,
+          rendimentoBruto: 100,
+          imposto: 20,
+          rendimentoLiquido: 80,
+          totalAcumulado: 21080,
+          participantes: [],
+        },
+      ],
+      participantesSnapshot: [],
+    };
+
+    const chart = extractChartData(sim);
+    expect(chart).toHaveLength(2);
+    // Mês 0: 20000 + 1500 - 500 = 21000
+    expect(chart[0].investido).toBe(21000);
+    // Mês 1: 21000 + 2000 + 1000 - 3000 = 21000
+    expect(chart[1].investido).toBe(21000);
+  });
+
+  it("extractSaldoAtual trata retiradas com tipo retirada e valor positivo", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-05-15T15:00:00Z"));
+
+    const sim: BackendSimulacaoResult = {
+      id: "1",
+      planejamentoId: "p1",
+      geradoEm: "2026-05-01T00:00:00Z",
+      origem: "teste",
+      versao: 1,
+      valorImovel: 300000,
+      totalNecessario: 75000,
+      valorJaGuardado: 50000,
+      aporteMensalTotal: 0,
+      taxaCdiAnual: 0,
+      percentualCdi: 100,
+      mesesParaAtingir: 12,
+      dataPrevistaAlvo: "2027-05-01",
+      totalInvestido: 40000,
+      totalRetirado: 10000,
+      totalAcumulado: 40000,
+      lucroLiquido: 0,
+      atingiuMeta: false,
+      falta: 35000,
+      detalhesMensais: [
+        {
+          mes: 0,
+          dataReferencia: "2026-04-01",
+          aporteMensal: 0,
+          aportesExtras: 0,
+          retiradas: 0,
+          rendimentoBruto: 0,
+          imposto: 0,
+          rendimentoLiquido: 0,
+          totalAcumulado: 50000,
+          participantes: [],
+        },
+        {
+          mes: 1,
+          dataReferencia: "2026-05-01",
+          aporteMensal: 0,
+          aportesExtras: 0,
+          retiradas: 10000,
+          rendimentoBruto: 0,
+          imposto: 0,
+          rendimentoLiquido: 0,
+          totalAcumulado: 40000,
+          participantes: [],
+        },
+      ],
+      participantesSnapshot: [],
+    };
+
+    expect(extractSaldoAtual(sim)).toBe(40000);
   });
 });

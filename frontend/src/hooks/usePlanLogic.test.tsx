@@ -1,14 +1,17 @@
-import { describe, it, expect, beforeEach, vi } from "vitest";
-import { renderHook } from "@testing-library/react";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import { renderHook, act, waitFor } from "@testing-library/react";
 import React from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { usePlanLogic } from "./usePlanLogic";
+import { formatarDataCheckpoint } from "./usePlanDraft";
 import { usePlanStore } from "@/store/usePlanStore";
+import api from "@/lib/api";
 
-vi.mock("@/services/PlanService", () => ({
-  PlanService: {
-    getDraft: vi.fn().mockResolvedValue(null),
-    saveDraft: vi.fn().mockResolvedValue("draft-123"),
+vi.mock("@/lib/api", () => ({
+  default: {
+    get: vi.fn().mockResolvedValue({ data: null, status: 204 }),
+    put: vi.fn().mockResolvedValue({ data: null, status: 200 }),
+    post: vi.fn().mockResolvedValue({ data: { id: "draft-123" }, status: 200 }),
   },
 }));
 
@@ -19,10 +22,14 @@ vi.mock("@/services/SimulacaoService", () => ({
   },
 }));
 
-describe("usePlanLogic - progressoAtual no primeiro mês e em nova criação", () => {
+describe("usePlanLogic - progressoAtual, salvamento e integração", () => {
   let queryClient: QueryClient;
 
   beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(api.get).mockResolvedValue({ data: null, status: 204 } as any);
+    vi.mocked(api.put).mockResolvedValue({ data: null, status: 200 } as any);
+    vi.mocked(api.post).mockResolvedValue({ data: { id: "draft-123" }, status: 200 } as any);
     queryClient = new QueryClient({
       defaultOptions: {
         queries: { retry: false },
@@ -31,12 +38,15 @@ describe("usePlanLogic - progressoAtual no primeiro mês e em nova criação", (
     usePlanStore.getState().reset();
   });
 
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   const wrapper = ({ children }: { children: React.ReactNode }) => (
     <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
   );
 
   it("não deve calcular rendimento CDI nem aplicar aporte na conta no primeiro mês ou na criação de novo imóvel", () => {
-    // Configura o store como na criação de um novo imóvel/plano
     usePlanStore.getState().setPlanoId("plano-novo-123");
     usePlanStore.getState().setObjetivo({
       valorImovel: 500000,
@@ -55,7 +65,7 @@ describe("usePlanLogic - progressoAtual no primeiro mês e em nova criação", (
         renda_complementar: 0,
         gastos_mensais: 4000,
         aporte_mensal: 2000,
-        diaAporte: 1, // Dia 1 configurado
+        diaAporte: 1,
         valorInicial: 50000,
         valorAtual: 50000,
       },
@@ -64,8 +74,6 @@ describe("usePlanLogic - progressoAtual no primeiro mês e em nova criação", (
 
     const { result } = renderHook(() => usePlanLogic(), { wrapper });
 
-    // O progresso deve ser exatamente os R$ 50.000 guardados informados
-    // e NÃO 52.297,54 (que seria 50.000 + aporte de 2.000 + rendimento CDI)
     expect(result.current.progressoAtual).toBe(50000);
     expect(result.current.progressoAtualPorPessoa["pessoa-joao"]).toBe(50000);
   });
@@ -113,10 +121,11 @@ describe("usePlanLogic - progressoAtual no primeiro mês e em nova criação", (
   });
 
   it("deve calcular o progresso atual com base no dia de hoje da evolução diária quando existe simulação", async () => {
-    const { getBrasiliaToday } = await import("@/utils/dates");
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-05-15T15:00:00Z"));
+
     const { SimulacaoService } = await import("@/services/SimulacaoService");
-    const { ano, mes } = getBrasiliaToday();
-    const dataRefAtual = `${ano}-${String(mes).padStart(2, "0")}-01`;
+    const dataRefAtual = "2026-05-01";
 
     const mockSim = {
       planoId: "plano-ativo-123",
@@ -124,12 +133,13 @@ describe("usePlanLogic - progressoAtual no primeiro mês e em nova criação", (
       valorJaGuardado: 42500,
       prazoMaxMeses: 36,
       taxaCdiAnual: 10.5,
+      percentualCdi: 100,
       mesesParaAtingir: 4,
       atingiuMeta: false,
       detalhesMensais: [
         {
           mes: 0,
-          dataReferencia: dataRefAtual,
+          dataReferencia: "2026-04-01",
           aporteMensal: 0,
           totalAcumulado: 42500,
           participantes: [
@@ -172,10 +182,226 @@ describe("usePlanLogic - progressoAtual no primeiro mês e em nova criação", (
 
     const { result } = renderHook(() => usePlanLogic(), { wrapper });
 
-    // O progresso atual deve refletir o dia de hoje (superior a 42.500 e <= 45.920)
     expect(result.current.progressoAtual).toBeGreaterThan(42500);
     expect(result.current.progressoAtual).toBeLessThanOrEqual(45920);
     expect(result.current.progressoAtualPorPessoa["part1"]).toBeGreaterThan(25000);
     expect(result.current.progressoAtualPorPessoa["part2"]).toBeGreaterThan(17500);
+  });
+
+  it("deve usar o último mês da simulação quando hoje é posterior ao fim do plano sem meses concluídos", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2027-06-15T15:00:00Z"));
+
+    const mockSim = {
+      planoId: "plano-finalizado",
+      valorJaGuardado: 10000,
+      taxaCdiAnual: 10.5,
+      percentualCdi: 100,
+      detalhesMensais: [
+        { mes: 0, dataReferencia: "2026-01-01", aporteMensal: 0, totalAcumulado: 10000, participantes: [{ participanteId: "p1", nome: "Ana", aporteMensal: 0, saldo: 10000 }] },
+        { mes: 1, dataReferencia: "2026-02-01", aporteMensal: 5000, totalAcumulado: 15000, participantes: [{ participanteId: "p1", nome: "Ana", aporteMensal: 5000, saldo: 15000 }] },
+        { mes: 2, dataReferencia: "2026-03-01", aporteMensal: 5000, totalAcumulado: 20500, participantes: [{ participanteId: "p1", nome: "Ana", aporteMensal: 5000, saldo: 20500 }] },
+      ],
+    };
+
+    queryClient.setQueryData(["simulacao", "plano-finalizado"], mockSim);
+    usePlanStore.getState().setPlanoId("plano-finalizado");
+    usePlanStore.getState().setObjetivo({ valorJaGuardado: 10000 });
+    usePlanStore.getState().setPessoas([
+      { id: "p1", nome: "Ana", renda_mensal: 8000, renda_complementar: 0, gastos_mensais: 3000, aporte_mensal: 5000, valorInicial: 10000 },
+    ]);
+
+    const { result } = renderHook(() => usePlanLogic(), { wrapper });
+
+    expect(result.current.progressoAtual).toBe(20500);
+    expect(result.current.progressoAtualPorPessoa["p1"]).toBe(20500);
+  });
+
+  it("deve refletir redução por retirada no último mês concluído", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-02-15T15:00:00Z"));
+
+    const mockSim = {
+      planoId: "plano-retirada",
+      valorJaGuardado: 50000,
+      taxaCdiAnual: 10.5,
+      percentualCdi: 100,
+      detalhesMensais: [
+        { mes: 0, dataReferencia: "2026-01-01", aporteMensal: 0, totalAcumulado: 50000, participantes: [{ participanteId: "p1", nome: "Ana", aporteMensal: 0, saldo: 50000 }] },
+        { mes: 1, dataReferencia: "2026-02-01", aporteMensal: 2000, totalAcumulado: 52000, participantes: [{ participanteId: "p1", nome: "Ana", aporteMensal: 2000, saldo: 52000 }] },
+        { mes: 2, dataReferencia: "2026-03-01", aporteMensal: 2000, retiradas: 20000, totalAcumulado: 34000, participantes: [{ participanteId: "p1", nome: "Ana", aporteMensal: 2000, saldo: 34000 }] },
+      ],
+    };
+
+    queryClient.setQueryData(["simulacao", "plano-retirada"], mockSim);
+    usePlanStore.getState().setPlanoId("plano-retirada");
+    usePlanStore.getState().setObjetivo({ valorJaGuardado: 50000 });
+    usePlanStore.getState().setPessoas([
+      { id: "p1", nome: "Ana", renda_mensal: 5000, renda_complementar: 0, gastos_mensais: 3000, aporte_mensal: 2000, valorInicial: 50000 },
+    ]);
+    usePlanStore.getState().setMesesConcluidos([2]);
+
+    const { result } = renderHook(() => usePlanLogic(), { wrapper });
+
+    expect(result.current.progressoAtual).toBe(34000);
+    expect(result.current.progressoAtualPorPessoa["p1"]).toBe(34000);
+  });
+
+  it("calcularBackend inclui percentualCustosExtras, tipoInvestimento e pessoaNome no payload", async () => {
+    const { SimulacaoService } = await import("@/services/SimulacaoService");
+    vi.mocked(SimulacaoService.calcularSimulacao).mockResolvedValue({ id: "sim-1" } as any);
+
+    usePlanStore.getState().setPlanoId("plano-h4");
+    usePlanStore.getState().setObjetivo({
+      valorImovel: 400000,
+      percentualEntrada: 20,
+      percentualCustosExtras: 6,
+      tipoInvestimento: "lci_lca",
+      valorJaGuardado: 20000,
+      taxaCdiAnual: 11,
+      percentualCdi: 95,
+      prazoMaxMeses: 36,
+    });
+    usePlanStore.getState().setPessoas([
+      {
+        id: "p1",
+        nome: "Carlos",
+        renda_mensal: 7000,
+        renda_complementar: 0,
+        gastos_mensais: 3000,
+        aporte_mensal: 2500,
+        valorInicial: 20000,
+      },
+    ]);
+
+    const { result } = renderHook(() => usePlanLogic(), { wrapper });
+    await act(async () => {
+      await result.current.calcularBackend("plano-h4");
+    });
+
+    expect(SimulacaoService.calcularSimulacao).toHaveBeenCalledWith(
+      "plano-h4",
+      expect.objectContaining({
+        percentualCustosExtras: 6,
+        tipoInvestimento: "lci_lca",
+        aportesMensais: [
+          expect.objectContaining({
+            pessoaId: "p1",
+            pessoaNome: "Carlos",
+            valor: 2500,
+          }),
+        ],
+      })
+    );
+  });
+
+  it("salvarPlano captura planoId antes da fila e preserva dataInicio sem deslocamento UTC", async () => {
+    let resolvePut!: () => void;
+    vi.mocked(api.put).mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolvePut = () => resolve({ data: null, status: 200 } as any);
+        })
+    );
+
+    usePlanStore.getState().setPlanoId("plan-A");
+    usePlanStore.getState().setObjetivo({
+      nomePlano: "Plano A",
+      valorImovel: 300000,
+      percentualEntrada: 20,
+      percentualCustosExtras: 5,
+      dataInicio: "2026-04-01" as any,
+    });
+
+    const { result } = renderHook(() => usePlanLogic(), { wrapper });
+
+    let savePromise!: Promise<string | null>;
+    act(() => {
+      savePromise = result.current.salvarPlano();
+    });
+
+    // Usuário troca para o Plano B enquanto o salvamento do Plano A está na fila
+    act(() => {
+      usePlanStore.getState().setPlanoId("plan-B");
+    });
+
+    await waitFor(() => {
+      expect(typeof resolvePut).toBe("function");
+    });
+
+    resolvePut();
+    await act(async () => {
+      await savePromise;
+    });
+
+    expect(api.put).toHaveBeenCalledWith(
+      "/plano/draft/plan-A",
+      expect.objectContaining({
+        objetivo: expect.objectContaining({
+          nomePlano: "Plano A",
+          dataInicio: "2026-04-01",
+        }),
+      })
+    );
+  });
+
+  it("formatarDataCheckpoint extrai YYYY-MM-DD de timestamps ISO completos e preserva null quando vazio", () => {
+    expect(formatarDataCheckpoint("2026-04-10T00:00:00.000Z")).toBe("2026-04-10");
+    expect(formatarDataCheckpoint("2026-04-10")).toBe("2026-04-10");
+    expect(formatarDataCheckpoint(null)).toBeNull();
+    expect(formatarDataCheckpoint(undefined)).toBeNull();
+    expect(formatarDataCheckpoint("")).toBeNull();
+  });
+
+  it("usePlanDraft hidrata novamente a store Zustand ao alternar Plano A -> Plano B -> Plano A via cache do React Query", async () => {
+    const draftA = {
+      id: "plan-A",
+      objetivo: { nomePlano: "Casa A", valorImovel: 400000, percentualEntrada: 20, percentualCustosExtras: 5, valorJaGuardado: 10000, taxaCdiAnual: 10.5, percentualCdi: 100, prazoMaxMeses: 24, dataInicio: "2026-04-01" },
+      pessoas: [{ id: "pa1", nome: "Alice", renda_mensal: 5000, renda_complementar: 0, gastos_mensais: 2000, aporte_mensal: 2000, valorInicial: 10000 }],
+      aportesExtras: [],
+      aportesRegularesEditados: {},
+      aportesRegularesEditadosPorPessoa: {},
+      mesesConcluidos: [],
+    };
+    const draftB = {
+      id: "plan-B",
+      objetivo: { nomePlano: "Apto B", valorImovel: 600000, percentualEntrada: 25, percentualCustosExtras: 5, valorJaGuardado: 50000, taxaCdiAnual: 10.5, percentualCdi: 100, prazoMaxMeses: 36, dataInicio: "2026-04-01" },
+      pessoas: [{ id: "pb1", nome: "Bruno", renda_mensal: 8000, renda_complementar: 0, gastos_mensais: 3000, aporte_mensal: 4000, valorInicial: 50000 }],
+      aportesExtras: [],
+      aportesRegularesEditados: {},
+      aportesRegularesEditadosPorPessoa: {},
+      mesesConcluidos: [],
+    };
+
+    queryClient.setQueryData(["planDraft", "plan-A"], draftA);
+    queryClient.setQueryData(["planDraft", "plan-B"], draftB);
+
+    usePlanStore.getState().setPlanoId("plan-A");
+    const { rerender } = renderHook(() => usePlanLogic(), { wrapper });
+
+    await waitFor(() => {
+      expect(usePlanStore.getState().objetivo?.nomePlano).toBe("Casa A");
+      expect(usePlanStore.getState().pessoas[0]?.nome).toBe("Alice");
+    });
+
+    act(() => {
+      usePlanStore.getState().setPlanoId("plan-B");
+    });
+    rerender();
+
+    await waitFor(() => {
+      expect(usePlanStore.getState().objetivo?.nomePlano).toBe("Apto B");
+      expect(usePlanStore.getState().pessoas[0]?.nome).toBe("Bruno");
+    });
+
+    act(() => {
+      usePlanStore.getState().setPlanoId("plan-A");
+    });
+    rerender();
+
+    await waitFor(() => {
+      expect(usePlanStore.getState().objetivo?.nomePlano).toBe("Casa A");
+      expect(usePlanStore.getState().pessoas[0]?.nome).toBe("Alice");
+    });
   });
 });

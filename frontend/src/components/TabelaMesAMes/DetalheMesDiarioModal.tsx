@@ -4,7 +4,6 @@ import { useState, useMemo, useEffect } from "react";
 import { createPortal } from "react-dom";
 import { 
   X, 
-  ArrowDownLeft, 
   Info, 
   Check, 
   CalendarDays,
@@ -30,8 +29,18 @@ export interface DetalheMesDiarioModalProps {
   saldoInicialMes: number;
   saldosIniciaisPorPessoa?: Record<string, number>;
   aporteRegular: number;
-  aportesExtras?: Array<{ data?: string; valor: number; origem?: string; pessoaNome?: string }>;
+  aportesExtras?: Array<{
+    data?: string;
+    valor: number;
+    origem?: string;
+    motivo?: string;
+    tipo?: "aporte" | "retirada";
+    revertido?: boolean;
+    pessoaId?: string;
+    pessoaNome?: string;
+  }>;
   taxaCdiAnual?: number;
+  percentualCdi?: number;
   tipoInvestimento?: string;
   diaAporteInicial?: number;
   pessoas?: Array<{
@@ -54,6 +63,7 @@ export function DetalheMesDiarioModal({
   aporteRegular,
   aportesExtras = [],
   taxaCdiAnual = 10.5,
+  percentualCdi,
   tipoInvestimento = "cdb_100",
   diaAporteInicial = 5,
   pessoas = [],
@@ -130,6 +140,7 @@ export function DetalheMesDiarioModal({
   const resultado: EvolucaoMesResultado = useMemo(() => {
     return calcularEvolucaoDiariaDoMes({
       dataReferencia,
+      mesSimulacao: mes,
       saldoInicialMes,
       saldosIniciaisPorPessoa,
       aporteRegular,
@@ -137,9 +148,10 @@ export function DetalheMesDiarioModal({
       aportesParticipantes,
       aportesExtras,
       taxaCdiAnual,
+      percentualCdi,
       tipoInvestimento,
     });
-  }, [dataReferencia, saldoInicialMes, saldosIniciaisPorPessoa, aporteRegular, diaAporte, aportesParticipantes, aportesExtras, taxaCdiAnual, tipoInvestimento]);
+  }, [dataReferencia, mes, saldoInicialMes, saldosIniciaisPorPessoa, aporteRegular, diaAporte, aportesParticipantes, aportesExtras, taxaCdiAnual, percentualCdi, tipoInvestimento]);
 
   const itemHoje = useMemo(() => {
     if (!isMesAtual) return null;
@@ -163,7 +175,11 @@ export function DetalheMesDiarioModal({
   const diasFiltrados = useMemo(() => {
     if (!apenasUteis) return resultado.dias;
     return resultado.dias.filter(
-      (d) => d.isDiaUtil || d.totalAportesDoDia > 0 || (isMesAtual && d.dia === diaHoje)
+      (d) =>
+        d.isDiaUtil ||
+        d.totalAportesDoDia !== 0 ||
+        (d.detalhesExtras && d.detalhesExtras.length > 0) ||
+        (isMesAtual && d.dia === diaHoje)
     );
   }, [resultado.dias, apenasUteis, isMesAtual, diaHoje]);
 
@@ -349,8 +365,10 @@ export function DetalheMesDiarioModal({
 
             <div className="bg-secondary/20 rounded-2xl p-3 sm:p-3.5 border border-border/40">
               <p className="text-[10px] uppercase font-semibold text-muted-foreground tracking-wider mb-0.5">Aportes do Mês</p>
-              <p className="font-display text-base sm:text-lg font-bold text-accent num">{brl(resultado.totalAportesMes)}</p>
-              <p className="text-[10px] text-muted-foreground">Total depositado</p>
+              <p className={`font-display text-base sm:text-lg font-bold num ${resultado.totalAportesMes < 0 ? "text-destructive" : "text-accent"}`}>
+                {resultado.totalAportesMes < 0 ? `-${brl(Math.abs(resultado.totalAportesMes))}` : brl(resultado.totalAportesMes)}
+              </p>
+              <p className="text-[10px] text-muted-foreground">Total líquido</p>
             </div>
 
             <div className="bg-secondary/20 rounded-2xl p-3 sm:p-3.5 border border-border/40">
@@ -448,7 +466,9 @@ export function DetalheMesDiarioModal({
                 </thead>
                 <tbody className="divide-y divide-border/20">
                   {diasFiltrados.map((item) => {
-                    const hasAporte = item.totalAportesDoDia > 0;
+                    const hasMovimentacao =
+                      item.totalAportesDoDia !== 0 ||
+                      (item.detalhesExtras && item.detalhesExtras.length > 0);
                     const isHoje = isMesAtual && item.dia === diaHoje;
 
                     return (
@@ -458,8 +478,10 @@ export function DetalheMesDiarioModal({
                         className={`transition-all duration-200 ${
                           isHoje 
                             ? "bg-accent/20 font-semibold ring-2 ring-accent ring-inset shadow-xs relative z-10" 
-                            : hasAporte 
-                              ? "bg-accent/5 font-medium hover:bg-secondary/15" 
+                            : hasMovimentacao 
+                              ? item.totalAportesDoDia < 0
+                                ? "bg-destructive/5 font-medium hover:bg-secondary/15"
+                                : "bg-accent/5 font-medium hover:bg-secondary/15"
                               : !item.isDiaUtil 
                                 ? "opacity-50 bg-secondary/5 hover:bg-secondary/15" 
                                 : "hover:bg-secondary/15"
@@ -484,9 +506,17 @@ export function DetalheMesDiarioModal({
 
                         {/* Aporte */}
                         <td className="px-4 py-2.5 text-right whitespace-nowrap num">
-                          {hasAporte ? (
+                          {hasMovimentacao ? (
                             <div>
-                              <span className="font-bold text-accent">+{brl(item.totalAportesDoDia)}</span>
+                              {item.totalAportesDoDia !== 0 ? (
+                                <span className={`font-bold ${item.totalAportesDoDia < 0 ? "text-destructive" : "text-accent"}`}>
+                                  {item.totalAportesDoDia < 0
+                                    ? `-${brl(Math.abs(item.totalAportesDoDia))}`
+                                    : `+${brl(item.totalAportesDoDia)}`}
+                                </span>
+                              ) : (
+                                <span className="font-semibold text-muted-foreground">{brl(0)}</span>
+                              )}
                               {item.detalhesAportesRegulares && item.detalhesAportesRegulares.length > 0 && (
                                 <p className="text-[10px] text-muted-foreground mt-0.5 truncate max-w-[180px] ml-auto">
                                   {item.detalhesAportesRegulares.map(a => `${a.pessoaNome ? a.pessoaNome.split(" ")[0] : ""}: ${brl(a.valor)}`).join(", ")}
@@ -494,7 +524,9 @@ export function DetalheMesDiarioModal({
                               )}
                               {item.detalhesExtras && item.detalhesExtras.length > 0 && (
                                 <p className="text-[10px] text-muted-foreground mt-0.5 truncate max-w-[180px] ml-auto">
-                                  Extra: {item.detalhesExtras.map(e => e.origem).join(", ")}
+                                  {item.detalhesExtras
+                                    .map((e) => `${e.valor < 0 ? "Retirada" : "Extra"}: ${e.origem}`)
+                                    .join(", ")}
                                 </p>
                               )}
                             </div>

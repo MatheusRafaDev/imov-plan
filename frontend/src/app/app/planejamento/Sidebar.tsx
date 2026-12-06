@@ -3,8 +3,8 @@ import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 
 const steps = [
-  { id: 1, label: "Etapa 1 – Dados iniciais", href: "/app/etapa1" },
-  { id: 2, label: "Etapa 2 – Simulação", href: "/app/etapa2" },
+  { id: 1, label: "Etapa 1 – Dados iniciais", href: "/app/imovel" },
+  { id: 2, label: "Etapa 2 – Simulação", href: "/app/pessoas" },
   { id: 3, label: "Etapa 3 – Plano mensal", href: "/app/planejamento" },
   { id: 4, label: "Etapa 4 – Resultado", href: "/app/resultado" },
 ];

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { useAuth } from "@/context/AuthContext";
 import { UsuarioService, UpdateProfilePayload } from "@/services/UsuarioService";
@@ -41,30 +41,35 @@ export default function PerfilPage() {
   const [email, setEmail] = useState(user?.email || "");
   const [dataNascimento, setDataNascimento] = useState(user?.dataNascimento || "");
 
-  useEffect(() => {
-    if (!user) return;
+  const userId = user?.id;
+  const updateUserRef = useRef(updateUser);
+  const userSnapshotRef = useRef(user);
 
-    // Sincroniza imediatamente caso o state tenha iniciado antes da hidratação do cookie
-    if (!name && user.name) setName(user.name);
-    if (!email && user.email) setEmail(user.email);
-    if (!dataNascimento && user.dataNascimento) setDataNascimento(user.dataNascimento);
+  useEffect(() => {
+    updateUserRef.current = updateUser;
+    userSnapshotRef.current = user;
+  }, [updateUser, user]);
+
+  useEffect(() => {
+    if (!userId) return;
 
     let active = true;
 
     async function loadProfile() {
       try {
-        const profile = await UsuarioService.getProfile(user!.id);
+        const profile = await UsuarioService.getProfile(userId!);
         if (active) {
-          if (profile.name) setName(profile.name);
-          if (profile.email) setEmail(profile.email);
-          if (profile.dataNascimento) setDataNascimento(profile.dataNascimento);
-          updateUser(profile);
+          setName(profile.name || "");
+          setEmail(profile.email || "");
+          setDataNascimento(profile.dataNascimento || "");
+          updateUserRef.current(profile);
         }
       } catch {
-        if (active && user) {
-          setName(user.name || "");
-          setEmail(user.email || "");
-          setDataNascimento(user.dataNascimento || "");
+        const fallback = userSnapshotRef.current;
+        if (active && fallback) {
+          setName(fallback.name || "");
+          setEmail(fallback.email || "");
+          setDataNascimento(fallback.dataNascimento || "");
         }
       } finally {
         if (active) {
@@ -78,7 +83,7 @@ export default function PerfilPage() {
     return () => {
       active = false;
     };
-  }, [user]);
+  }, [userId]);
 
   const getInitials = (n: string) => {
     return n
@@ -97,7 +102,7 @@ export default function PerfilPage() {
     try {
       const payload: UpdateProfilePayload = {
         name: name.trim(),
-        dataNascimento: dataNascimento || null,
+        dataNascimento: dataNascimento ? dataNascimento.trim() : "",
       };
 
       const updated = await UsuarioService.updateProfile(user.id, payload);

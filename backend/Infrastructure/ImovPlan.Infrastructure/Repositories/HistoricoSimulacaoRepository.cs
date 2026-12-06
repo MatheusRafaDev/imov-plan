@@ -93,11 +93,20 @@ namespace ImovPlan.Infrastructure.Repositories
 
         public async Task<IEnumerable<EvolucaoMensalSimulacao>> GetEvolucaoBySimulacaoIdAsync(string simulacaoId)
         {
-            if (string.IsNullOrEmpty(simulacaoId) || !MongoDB.Bson.ObjectId.TryParse(simulacaoId, out _) || _evolucoesColl == null)
+            if (string.IsNullOrEmpty(simulacaoId) || !MongoDB.Bson.ObjectId.TryParse(simulacaoId, out _))
                 return new List<EvolucaoMensalSimulacao>();
 
-            var filter = Builders<EvolucaoMensalSimulacao>.Filter.Eq(e => e.SimulacaoId, simulacaoId);
-            return await _evolucoesColl.Find(filter).SortBy(e => e.Mes).ToListAsync();
+            if (_evolucoesColl != null)
+            {
+                var filter = Builders<EvolucaoMensalSimulacao>.Filter.Eq(e => e.SimulacaoId, simulacaoId);
+                return await _evolucoesColl.Find(filter).SortBy(e => e.Mes).ToListAsync();
+            }
+
+            return await _context.EvolucoesMensaisSimulacao
+                .AsNoTracking()
+                .Where(e => e.SimulacaoId == simulacaoId)
+                .OrderBy(e => e.Mes)
+                .ToListAsync();
         }
 
         public async Task DeleteAsync(string id)
@@ -115,12 +124,18 @@ namespace ImovPlan.Infrastructure.Repositories
             }
             else
             {
+                var evolucoes = await _context.EvolucoesMensaisSimulacao
+                    .Where(e => e.SimulacaoId == id)
+                    .ToListAsync();
+                if (evolucoes.Any())
+                    _context.EvolucoesMensaisSimulacao.RemoveRange(evolucoes);
+
                 var existing = await _context.HistoricosSimulacao.FirstOrDefaultAsync(s => s.Id == id);
                 if (existing != null)
-                {
                     _context.HistoricosSimulacao.Remove(existing);
+
+                if (evolucoes.Any() || existing != null)
                     await _context.SaveChangesAsync();
-                }
             }
 
             _context.ChangeTracker.Clear();
@@ -143,15 +158,42 @@ namespace ImovPlan.Infrastructure.Repositories
                 await _evolucoesColl.DeleteManyAsync(filterEvolucoes);
                 await _historicosColl.DeleteManyAsync(filterHistoricos);
             }
+            else
+            {
+                var historicos = await _context.HistoricosSimulacao
+                    .Where(s => s.PlanejamentoId == planejamentoId)
+                    .ToListAsync();
+                if (!historicos.Any()) return;
+
+                var simIds = historicos.Select(h => h.Id).ToList();
+                var evolucoes = await _context.EvolucoesMensaisSimulacao
+                    .Where(e => simIds.Contains(e.SimulacaoId))
+                    .ToListAsync();
+
+                if (evolucoes.Any())
+                    _context.EvolucoesMensaisSimulacao.RemoveRange(evolucoes);
+                _context.HistoricosSimulacao.RemoveRange(historicos);
+                await _context.SaveChangesAsync();
+            }
 
             _context.ChangeTracker.Clear();
         }
 
         public async Task AddEvolucaoAsync(IEnumerable<EvolucaoMensalSimulacao> evolucao)
         {
-            if (!evolucao.Any() || _evolucoesColl == null) return;
+            var list = evolucao?.ToList();
+            if (list == null || list.Count == 0) return;
 
-            await _evolucoesColl.InsertManyAsync(evolucao);
+            if (_evolucoesColl != null)
+            {
+                await _evolucoesColl.InsertManyAsync(list);
+            }
+            else
+            {
+                _context.EvolucoesMensaisSimulacao.AddRange(list);
+                await _context.SaveChangesAsync();
+            }
+
             _context.ChangeTracker.Clear();
         }
     }

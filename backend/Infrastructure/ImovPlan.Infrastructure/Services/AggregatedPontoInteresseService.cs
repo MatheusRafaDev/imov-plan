@@ -50,29 +50,32 @@ namespace ImovPlan.Infrastructure.Services
 
             _logger.LogInformation("Buscando pontos de interesse em {Count} provedores para lat:{Lat} lon:{Lon}", _providers.Count(), latitude, longitude);
 
-            // Fetch from all providers concurrently with timeout
+            // Fetch from all providers concurrently with timeout, tracking success/failure
             var tasks = _providers.Select(async p =>
             {
                 using var cts = new System.Threading.CancellationTokenSource(System.TimeSpan.FromSeconds(8));
                 try
                 {
-                    return await p.FetchAsync(latitude, longitude, raioMetros, categoriasList, cts.Token);
+                    var items = await p.FetchAsync(latitude, longitude, raioMetros, categoriasList, cts.Token);
+                    return (Results: items ?? Enumerable.Empty<PontoInteresse>(), Succeeded: true);
                 }
                 catch (System.OperationCanceledException)
                 {
                     _logger.LogWarning("Timeout ao buscar dados no provedor {Provider}", p.GetType().Name);
-                    return Enumerable.Empty<PontoInteresse>();
+                    return (Results: Enumerable.Empty<PontoInteresse>(), Succeeded: false);
                 }
                 catch (System.Exception ex)
                 {
                     _logger.LogError(ex, "Erro no provedor {Provider}", p.GetType().Name);
-                    return Enumerable.Empty<PontoInteresse>();
+                    return (Results: Enumerable.Empty<PontoInteresse>(), Succeeded: false);
                 }
             });
 
             var resultsArray = await Task.WhenAll(tasks);
-            
-            var allResults = resultsArray.SelectMany(r => r).ToList();
+
+            var anySucceeded = resultsArray.Any(r => r.Succeeded);
+            var allSucceeded = resultsArray.Length > 0 && resultsArray.All(r => r.Succeeded);
+            var allResults = resultsArray.SelectMany(r => r.Results).ToList();
 
             // Deduplicate
             var mergedResults = DeduplicatePoints(allResults);
@@ -83,18 +86,21 @@ namespace ImovPlan.Infrastructure.Services
                 .OrderBy(r => r.DistanciaMetros)
                 .ToList();
 
-            // Save to cache
-            var novoCache = new PontoInteresseCache
+            // Evita envenenar o cache de 15 dias com lista vazia quando provedores falham ou dão timeout
+            if (anySucceeded && (mergedResults.Count > 0 || allSucceeded))
             {
-                LatitudeBusca = latBusca,
-                LongitudeBusca = lonBusca,
-                RaioMetros = raioMetros,
-                CategoriasHash = categoriasHash,
-                Resultados = mergedResults,
-                CreatedAt = DateTime.UtcNow
-            };
-            _dbContext.PontosInteresseCache.Add(novoCache);
-            await _dbContext.SaveChangesAsync();
+                var novoCache = new PontoInteresseCache
+                {
+                    LatitudeBusca = latBusca,
+                    LongitudeBusca = lonBusca,
+                    RaioMetros = raioMetros,
+                    CategoriasHash = categoriasHash,
+                    Resultados = mergedResults,
+                    CreatedAt = DateTime.UtcNow
+                };
+                _dbContext.PontosInteresseCache.Add(novoCache);
+                await _dbContext.SaveChangesAsync();
+            }
 
             return mergedResults;
         }
@@ -150,6 +156,7 @@ namespace ImovPlan.Infrastructure.Services
             var a = Math.Sin(dp / 2) * Math.Sin(dp / 2) +
                     Math.Cos(p1) * Math.Cos(p2) *
                     Math.Sin(dl / 2) * Math.Sin(dl / 2);
+            a = Math.Min(1.0, Math.Max(0.0, a));
             var c = 2 * Math.Atan2(Math.Sqrt(a), Math.Sqrt(1 - a));
 
             return R * c;

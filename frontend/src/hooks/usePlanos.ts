@@ -30,16 +30,19 @@ export function usePlanos(usuarioIdOverride?: string | null) {
 
 export function useCriarPlano() {
   const queryClient = useQueryClient();
-  const usuarioId = obterIdUsuario();
 
   return useMutation({
     mutationFn: async () => {
+      const usuarioId = obterIdUsuario();
       if (!usuarioId) throw new Error("Usuário não autenticado");
       const { data } = await api.post(`/plano/user/${usuarioId}/novo`);
       return data.id as string;
     },
     onSuccess: (novoId) => {
-      queryClient.invalidateQueries({ queryKey: ['planos', usuarioId] });
+      const usuarioId = obterIdUsuario();
+      if (usuarioId) {
+        queryClient.invalidateQueries({ queryKey: ['planos', usuarioId] });
+      }
       if (novoId) {
         queryClient.removeQueries({ queryKey: ['planDraft', novoId] });
         queryClient.removeQueries({ queryKey: ['simulacao', novoId] });
@@ -50,7 +53,6 @@ export function useCriarPlano() {
 
 export function useExcluirPlano() {
   const queryClient = useQueryClient();
-  const usuarioId = obterIdUsuario();
 
   return useMutation({
     mutationFn: async (planoId: string) => {
@@ -58,16 +60,18 @@ export function useExcluirPlano() {
       return planoId;
     },
     onSuccess: (planoId) => {
+      const usuarioId = obterIdUsuario();
       queryClient.removeQueries({ queryKey: ['planDraft', planoId] });
       queryClient.removeQueries({ queryKey: ['simulacao', planoId] });
-      queryClient.invalidateQueries({ queryKey: ['planos', usuarioId] });
+      if (usuarioId) {
+        queryClient.invalidateQueries({ queryKey: ['planos', usuarioId] });
+      }
     },
   });
 }
 
 export function useRenomearPlano() {
   const queryClient = useQueryClient();
-  const usuarioId = obterIdUsuario();
 
   return useMutation({
     mutationFn: async ({ planoId, novoNome }: { planoId: string; novoNome: string }) => {
@@ -76,6 +80,7 @@ export function useRenomearPlano() {
       });
     },
     onMutate: async ({ planoId, novoNome }) => {
+      const usuarioId = obterIdUsuario();
       await queryClient.cancelQueries({ queryKey: ['planos', usuarioId] });
       const previousPlanos = queryClient.getQueryData<PlanoResumo[]>(['planos', usuarioId]);
 
@@ -85,15 +90,18 @@ export function useRenomearPlano() {
         );
       }
 
-      return { previousPlanos };
+      return { previousPlanos, usuarioId };
     },
     onError: (err, variables, context) => {
       if (context?.previousPlanos) {
-        queryClient.setQueryData(['planos', usuarioId], context.previousPlanos);
+        queryClient.setQueryData(['planos', context.usuarioId], context.previousPlanos);
       }
     },
-    onSettled: () => {
-      queryClient.invalidateQueries({ queryKey: ['planos', usuarioId] });
+    onSettled: (_data, _error, _variables, context) => {
+      const usuarioId = context?.usuarioId || obterIdUsuario();
+      if (usuarioId) {
+        queryClient.invalidateQueries({ queryKey: ['planos', usuarioId] });
+      }
     },
   });
 }

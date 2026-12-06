@@ -214,7 +214,13 @@ export const TabelaMesAMes = React.memo(function TabelaMesAMes({
     if (mesDetalheDiario == null) return;
     if (aplicarParaTodos) {
       setDiaDoAporte(novoDia);
-      saveDraft({ diaDoAporte: novoDia } as any);
+      if (pessoas.length > 0) {
+        const novasPessoas = pessoas.map(p => ({ ...p, diaAporte: novoDia }));
+        setPessoas(novasPessoas);
+        salvarPlano({ pessoas: novasPessoas });
+      } else {
+        saveDraft({ diaDoAporte: novoDia } as any);
+      }
       toast.success(`Dia ${novoDia} definido como padrão para os aportes.`);
     } else {
       setDiaDoAporteMes(mesDetalheDiario, novoDia);
@@ -266,8 +272,6 @@ export const TabelaMesAMes = React.memo(function TabelaMesAMes({
 
   const sim = backendData;
 
-  // This transformation mutates local accumulator objects; preserve the runtime memo even though React Compiler cannot rewrite it.
-  // eslint-disable-next-line react-hooks/preserve-manual-memoization
   const displayRows = useMemo(() => {
     if (!backendData?.detalhesMensais) return [];
     
@@ -458,24 +462,35 @@ export const TabelaMesAMes = React.memo(function TabelaMesAMes({
     index: number, 
     origem: string, 
     valor: number, 
-    pessoaId?: string,
+    pessoaId?: string | null,
     tipo?: "aporte" | "retirada",
     data?: string
   ) => {
     const next = [...aportesExtras];
     const target = next[index];
     if (!target) return;
-    const p = pessoaId ? pessoas.find(x => x.id === pessoaId) : (target.pessoaId ? pessoas.find(x => x.id === target.pessoaId) : null);
+    const clearingPessoa = pessoaId === null || pessoaId === "";
+    const resolvedPessoaId = clearingPessoa
+      ? undefined
+      : pessoaId !== undefined
+        ? pessoaId
+        : target.pessoaId;
+    const p = resolvedPessoaId ? pessoas.find(x => x.id === resolvedPessoaId) : null;
+    const resolvedPessoaNome = clearingPessoa
+      ? undefined
+      : p
+        ? p.nome
+        : (pessoaId === undefined ? target.pessoaNome : undefined);
     const itemTipo = tipo || target.tipo || "aporte";
     next[index] = {
       ...target,
       tipo: itemTipo,
       origem,
       motivo: itemTipo === "retirada" ? origem : undefined,
-      valor,
+      valor: Math.abs(valor),
       data: data || target.data,
-      pessoaId: pessoaId !== undefined ? (pessoaId || undefined) : target.pessoaId,
-      pessoaNome: p ? p.nome : (pessoaId === "" ? undefined : target.pessoaNome)
+      pessoaId: resolvedPessoaId,
+      pessoaNome: resolvedPessoaNome,
     };
     setAportesExtras(() => next);
     usePlanStore.getState().hydrate({ aportesExtras: next });
@@ -563,11 +578,13 @@ export const TabelaMesAMes = React.memo(function TabelaMesAMes({
     }
 
     const mesDataPrefix = selectedRow.data.split("T")[0];
+    const mesAnoPrefix = mesDataPrefix.slice(0, 7);
 
-    // Remove ajustes anteriores deste mês para que um novo valor de acumulado
+    // Remove ajustes anteriores (não revertidos) deste mês para que um novo valor de acumulado
     // substitua o ajuste anterior em vez de duplicar ou acumular.
     const outrosExtras = (aportesExtras || []).filter(e => {
-      const isMesAtual = e.data && e.data.startsWith(mesDataPrefix);
+      if (e.revertido) return true;
+      const isMesAtual = e.data && e.data.slice(0, 7) === mesAnoPrefix;
       const isAjuste = e.origem && (e.origem.startsWith("Ajuste") || e.origem.toLowerCase().includes("ajuste"));
       return !(isMesAtual && isAjuste);
     });
@@ -575,13 +592,18 @@ export const TabelaMesAMes = React.memo(function TabelaMesAMes({
     const novosLancamentosExtras: any[] = [];
 
     pessoas.forEach(p => {
-      // Verifica se já havia um ajuste de saldo anterior para este participante neste mês
+      // Verifica se já havia um ajuste de saldo anterior (não revertido) para este participante neste mês
       const ajusteExistente = (aportesExtras || []).find(e => 
-        e.data && e.data.startsWith(mesDataPrefix) && 
+        !e.revertido &&
+        e.data && e.data.slice(0, 7) === mesAnoPrefix && 
         e.pessoaId === p.id && 
         e.origem && (e.origem.startsWith("Ajuste") || e.origem.toLowerCase().includes("ajuste"))
       );
-      const valorAjusteAntigo = ajusteExistente ? Number(ajusteExistente.valor || 0) : 0;
+      const valorAjusteAntigo = ajusteExistente
+        ? (String(ajusteExistente.tipo || "").toLowerCase() === "retirada"
+            ? -Math.abs(Number(ajusteExistente.valor || 0))
+            : Number(ajusteExistente.valor || 0))
+        : 0;
 
       // Saldo projetado base antes do ajuste anterior deste mês
       const current = selectedRow.saldoPorPessoa[p.id] || 0;
@@ -591,13 +613,26 @@ export const TabelaMesAMes = React.memo(function TabelaMesAMes({
       const diff = newValue - saldoBaseSemAjuste;
 
       if (Math.abs(diff) > 0.01) {
-        novosLancamentosExtras.push({
-          pessoaId: p.id,
-          pessoaNome: p.nome.split(" ")[0],
-          origem: "Ajuste de Saldo",
-          valor: diff,
-          data: mesDataPrefix
-        });
+        if (diff < 0) {
+          novosLancamentosExtras.push({
+            tipo: "retirada" as const,
+            pessoaId: p.id,
+            pessoaNome: p.nome.split(" ")[0],
+            origem: "Ajuste de Saldo",
+            motivo: "Ajuste de Saldo",
+            valor: Math.abs(diff),
+            data: mesDataPrefix
+          });
+        } else {
+          novosLancamentosExtras.push({
+            tipo: "aporte" as const,
+            pessoaId: p.id,
+            pessoaNome: p.nome.split(" ")[0],
+            origem: "Ajuste de Saldo",
+            valor: diff,
+            data: mesDataPrefix
+          });
+        }
       }
     });
 
@@ -1115,7 +1150,8 @@ export const TabelaMesAMes = React.memo(function TabelaMesAMes({
             saldosIniciaisPorPessoa={saldosIniciaisMes}
             aporteRegular={row.aporteRegular}
             aportesExtras={rowExtras}
-            taxaCdiAnual={taxaCdiAnual}
+            taxaCdiAnual={Number(sim?.taxaCdiAnual || taxaCdiAnual)}
+            percentualCdi={Number(sim?.percentualCdi ?? objetivo?.percentualCdi ?? 100)}
             tipoInvestimento={tipoInvestimento}
             diaAporteInicial={diaAporteConfig}
             pessoas={participantesDoMes}

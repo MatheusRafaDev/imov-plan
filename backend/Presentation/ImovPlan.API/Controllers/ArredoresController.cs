@@ -23,23 +23,33 @@ namespace ImovPlan.API.Controllers
 
         [HttpGet("pontos-interesse")]
         public async Task<ActionResult<IEnumerable<PontoInteresse>>> GetPontosInteresse(
-            [FromQuery] double lat,
-            [FromQuery] double lng,
+            [FromQuery] double? lat,
+            [FromQuery] double? lng,
             [FromQuery] double raio = 2000,
             [FromQuery] string categorias = "mercado,farmacia,escola,padaria,parque,hospital")
         {
-            if (lat == 0 || lng == 0)
+            if (!lat.HasValue || !lng.HasValue)
             {
                 return BadRequest("Latitude e Longitude são obrigatórios.");
             }
 
-            if (raio > 5000)
+            if (double.IsNaN(lat.Value) || double.IsInfinity(lat.Value) || lat.Value < -90 || lat.Value > 90)
             {
-                return BadRequest("O raio máximo permitido é 5000 metros.");
+                return BadRequest("Latitude inválida. Deve estar entre -90 e 90.");
             }
 
-            var cats = categorias.Split(',', System.StringSplitOptions.RemoveEmptyEntries);
-            var resultados = await _pontoInteresseService.BuscarPontosInteresseAsync(lat, lng, raio, cats);
+            if (double.IsNaN(lng.Value) || double.IsInfinity(lng.Value) || lng.Value < -180 || lng.Value > 180)
+            {
+                return BadRequest("Longitude inválida. Deve estar entre -180 e 180.");
+            }
+
+            if (double.IsNaN(raio) || double.IsInfinity(raio) || raio <= 0 || raio > 50000)
+            {
+                return BadRequest("O raio deve estar entre 1 e 50000 metros.");
+            }
+
+            var cats = (categorias ?? string.Empty).Split(',', System.StringSplitOptions.RemoveEmptyEntries | System.StringSplitOptions.TrimEntries);
+            var resultados = await _pontoInteresseService.BuscarPontosInteresseAsync(lat.Value, lng.Value, raio, cats);
 
             return Ok(resultados);
         }
@@ -51,6 +61,7 @@ namespace ImovPlan.API.Controllers
             [FromBody] ImovPlan.Application.DTOs.AvaliacaoRegiaoRequestDto dto)
         {
             var locaisSanitizados = (dto.PrincipaisLocais ?? new List<string>())
+                .Where(loc => !string.IsNullOrWhiteSpace(loc))
                 .Take(10)
                 .Select(loc => {
                     var limpo = System.Text.RegularExpressions.Regex.Replace(loc, @"[\r\n\t]", " ");

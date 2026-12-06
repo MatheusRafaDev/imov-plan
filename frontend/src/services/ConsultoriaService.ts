@@ -1,4 +1,5 @@
 import api from "@/lib/api";
+import Cookies from "js-cookie";
 
 export class ConsultoriaService {
   // Não-streaming (legado)
@@ -25,6 +26,14 @@ export class ConsultoriaService {
       body: JSON.stringify(payload),
       signal,
     });
+
+    if (response.status === 401) {
+      if (typeof window !== "undefined") {
+        Cookies.remove("user", { path: "/" });
+        window.location.replace("/auth");
+      }
+      throw new Error("Sessão expirada. Faça login novamente.");
+    }
 
     if (!response.ok || !response.body) {
       throw new Error(`Erro ${response.status} ao iniciar stream da IA.`);

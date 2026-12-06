@@ -27,10 +27,31 @@ namespace ImovPlan.Infrastructure.Repositories
 
         public async Task<Usuario?> GetByEmailAsync(string email)
         {
-            if (string.IsNullOrEmpty(email))
+            if (string.IsNullOrWhiteSpace(email))
                 return null;
 
-            return await _context.Usuarios.FirstOrDefaultAsync(u => u.Email == email);
+            var trimmed = email.Trim();
+            var normalized = trimmed.ToLowerInvariant();
+
+            var user = await _context.Usuarios.FirstOrDefaultAsync(u => u.Email == normalized);
+            if (user != null)
+                return user;
+
+            if (!string.Equals(trimmed, normalized, StringComparison.Ordinal))
+            {
+                user = await _context.Usuarios.FirstOrDefaultAsync(u => u.Email == trimmed);
+                if (user != null)
+                    return user;
+            }
+
+            try
+            {
+                return await _context.Usuarios.FirstOrDefaultAsync(u => u.Email.ToLower() == normalized);
+            }
+            catch
+            {
+                return null;
+            }
         }
 
         public async Task<Usuario?> GetByResetTokenHashAsync(string tokenHash)
@@ -43,6 +64,9 @@ namespace ImovPlan.Infrastructure.Repositories
 
         public async Task<Usuario> CreateAsync(Usuario usuario)
         {
+            if (!string.IsNullOrWhiteSpace(usuario.Email))
+                usuario.Email = usuario.Email.Trim().ToLowerInvariant();
+
             _context.Usuarios.Add(usuario);
             await _context.SaveChangesAsync();
             return usuario;
@@ -57,7 +81,9 @@ namespace ImovPlan.Infrastructure.Repositories
             if (existing != null)
             {
                 existing.Nome = usuario.Nome;
-                existing.Email = usuario.Email;
+                existing.Email = string.IsNullOrWhiteSpace(usuario.Email)
+                    ? existing.Email
+                    : usuario.Email.Trim().ToLowerInvariant();
                 existing.PasswordHash = usuario.PasswordHash;
                 existing.DataNascimento = usuario.DataNascimento;
                 existing.TipoInvestimento = usuario.TipoInvestimento;

@@ -192,5 +192,77 @@ namespace ImovPlan.Application.Tests
             var updated = await service.UpdateDraftAsync(planId, draft, userId);
             Assert.True(updated);
         }
+
+        [Fact]
+        public async Task UpdateDraftAsync_MapsTemporaryPersonIdsInAportesExtras_AndPreservesSiblingHistoricoAportes()
+        {
+            var options = new DbContextOptionsBuilder<AppDbContext>()
+                .UseInMemoryDatabase(databaseName: Guid.NewGuid().ToString())
+                .Options;
+
+            using var context = new AppDbContext(options);
+            var cache = new MemoryCache(new MemoryCacheOptions());
+
+            var planRepo = new PlanejamentoRepository(context);
+            var partRepo = new ParticipanteRepository(context);
+            var extraRepo = new AporteExtraRepository(context);
+            var histRepo = new HistoricoAporteRepository(context);
+            var gastoRepo = new GastoDetalhadoRepository(context);
+            var paramRepo = new ParametrosFinanceirosRepository(context, cache);
+            var simRepo = new Mock<IHistoricoSimulacaoRepository>().Object;
+
+            var planId = ObjectId.GenerateNewId().ToString();
+            var userId = ObjectId.GenerateNewId().ToString();
+
+            context.Planejamentos.Add(new Planejamento { Id = planId, UsuarioId = userId, NomePlano = "Plano" });
+            await context.SaveChangesAsync();
+
+            var service = new PlanejamentoService(
+                planRepo, partRepo, extraRepo, histRepo, gastoRepo, paramRepo, simRepo,
+                NullLogger<PlanejamentoService>.Instance);
+
+            // 1. Save new person with temporary id "p1", extra referencing "p1", and both global & per-person edits
+            var initialDraft = new PlanoDraftDto
+            {
+                Pessoas = new List<PessoaDraftDto>
+                {
+                    new() { Id = "p1", Nome = "Ana", Renda_mensal = 5000m, Aporte_mensal = 1000m }
+                },
+                AportesExtras = new List<AporteExtraDraftDto>
+                {
+                    new() { PessoaId = "p1", Valor = 2500m, Data = "2026-03-01", Origem = "Bônus" }
+                },
+                AportesRegularesEditados = new Dictionary<int, decimal> { { 1, 1500m } },
+                AportesRegularesEditadosPorPessoa = new Dictionary<string, Dictionary<int, decimal>>
+                {
+                    { "p1", new Dictionary<int, decimal> { { 2, 1800m } } }
+                }
+            };
+
+            Assert.True(await service.UpdateDraftAsync(planId, initialDraft, userId));
+
+            var loaded1 = await service.GetDraftAsync(planId, userId);
+            Assert.NotNull(loaded1);
+            var realPersonId = Assert.Single(loaded1!.Pessoas!).Id;
+            Assert.False(string.IsNullOrEmpty(realPersonId));
+            Assert.NotEqual("p1", realPersonId);
+            Assert.NotNull(loaded1.AportesExtras);
+            Assert.Equal(realPersonId, Assert.Single(loaded1.AportesExtras!).PessoaId);
+            Assert.Equal(1500m, loaded1.AportesRegularesEditados![1]);
+            Assert.Equal(1800m, loaded1.AportesRegularesEditadosPorPessoa![realPersonId!][2]);
+
+            // 2. Partial update touching ONLY AportesRegularesEditados must NOT wipe AportesRegularesEditadosPorPessoa
+            var partialDraft = new PlanoDraftDto
+            {
+                AportesRegularesEditados = new Dictionary<int, decimal> { { 1, 2000m } },
+                AportesRegularesEditadosPorPessoa = null
+            };
+            Assert.True(await service.UpdateDraftAsync(planId, partialDraft, userId));
+
+            var loaded2 = await service.GetDraftAsync(planId, userId);
+            Assert.NotNull(loaded2);
+            Assert.Equal(2000m, loaded2!.AportesRegularesEditados![1]);
+            Assert.Equal(1800m, loaded2.AportesRegularesEditadosPorPessoa![realPersonId!][2]);
+        }
     }
 }

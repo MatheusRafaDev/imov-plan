@@ -26,6 +26,7 @@ namespace ImovPlan.Application.Services
         private readonly ILogger<PlanejamentoService>? _logger;
 
         private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, SemaphoreSlim> _locks = new();
+        private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, SemaphoreSlim> _userDraftLocks = new();
 
         public PlanejamentoService(
             IPlanejamentoRepository planejamentoRepo,
@@ -100,15 +101,26 @@ namespace ImovPlan.Application.Services
             return await BuildDraftDtoAsync(planejamento);
         }
 
-        public async Task<bool> LinkPlanoToUserAsync(string id, string usuarioId)
+        public async Task<bool> LinkPlanoToUserAsync(string id, string usuarioId, string? sessionId = null)
         {
             var planejamento = await _planejamentoRepo.GetByIdAsync(id);
             if (planejamento == null)
                 return false;
 
+            // Já pertence ao próprio usuário
+            if (planejamento.UsuarioId == usuarioId)
+                return true;
+
             // Só vincula planos "órfãos" (sem dono) para não sequestrar o plano de outro usuário.
-            if (!string.IsNullOrEmpty(planejamento.UsuarioId) && planejamento.UsuarioId != usuarioId)
+            if (!string.IsNullOrEmpty(planejamento.UsuarioId))
                 return false;
+
+            // Se o plano possui SessionId associado, exigir correspondência exata de sessão
+            if (!string.IsNullOrEmpty(planejamento.SessionId) &&
+                !string.Equals(planejamento.SessionId, sessionId, StringComparison.Ordinal))
+            {
+                return false;
+            }
 
             planejamento.UsuarioId = usuarioId;
             await _planejamentoRepo.UpdateAsync(id, planejamento);
@@ -131,134 +143,298 @@ namespace ImovPlan.Application.Services
 
         public async Task<PlanoDraftDto> GetOrCreateDraftForUserAsync(string usuarioId)
         {
-            // Reutiliza o plano existente do usuário, se houver, em vez de criar um novo.
-            // Evita duplicar Planejamento para o mesmo usuarioId (não há índice único
-            // garantindo isso no banco, então a checagem precisa acontecer aqui).
-            var existing = await _planejamentoRepo.GetByUsuarioIdAsync(usuarioId);
-            if (existing != null)
+            // Lock por usuário evita corrida criando múltiplos drafts iniciais simultâneos.
+            var userLock = _userDraftLocks.GetOrAdd(usuarioId, _ => new SemaphoreSlim(1, 1));
+            await userLock.WaitAsync();
+            try
             {
-                return await BuildDraftDtoAsync(existing);
+                var existing = await _planejamentoRepo.GetByUsuarioIdAsync(usuarioId);
+                if (existing != null)
+                {
+                    return await BuildDraftDtoAsync(existing);
+                }
+
+                var planejamento = new Planejamento
+                {
+                    UsuarioId = usuarioId,
+                    Status = "Draft"
+                };
+
+                await _planejamentoRepo.CreateAsync(planejamento);
+                return await BuildDraftDtoAsync(planejamento);
             }
-
-            var planejamento = new Planejamento
+            finally
             {
-                UsuarioId = usuarioId,
-                Status = "Draft"
-            };
-
-            await _planejamentoRepo.CreateAsync(planejamento);
-            return await BuildDraftDtoAsync(planejamento);
+                userLock.Release();
+                PruneIdleLocks(_userDraftLocks);
+            }
         }
 
 
 
         public async Task<bool> UpdateDraftAsync(string id, PlanoDraftDto draftDto, string usuarioIdAutenticado)
         {
-            var existingPlanejamento = await _planejamentoRepo.GetByIdAsync(id);
-            if (existingPlanejamento == null)
-                return false;
-
-            if (string.IsNullOrEmpty(usuarioIdAutenticado) || existingPlanejamento.UsuarioId != usuarioIdAutenticado)
+            if (string.IsNullOrEmpty(usuarioIdAutenticado))
                 return false;
 
             var semaphore = _locks.GetOrAdd(id, _ => new SemaphoreSlim(1, 1));
             await semaphore.WaitAsync();
             try
             {
+                var existingPlanejamento = await _planejamentoRepo.GetByIdAsync(id);
+                if (existingPlanejamento == null)
+                    return false;
+
+                if (existingPlanejamento.UsuarioId != usuarioIdAutenticado)
+                    return false;
+
                 // ── Map Planejamento fields ──
-            if (draftDto.Objetivo != null)
-            {
-                var o = draftDto.Objetivo;
-                existingPlanejamento.ValorImovel = o.ValorImovel;
-                existingPlanejamento.PercentualEntrada = o.PercentualEntrada;
-                existingPlanejamento.PercentualCustosExtras = o.PercentualCustosExtras;
-                existingPlanejamento.ValorJaGuardado = o.ValorJaGuardado;
-                existingPlanejamento.TaxaCdiAnual = o.TaxaCdiAnual;
-                existingPlanejamento.PercentualCdi = o.PercentualCdi;
-                existingPlanejamento.PrazoMaxMeses = o.PrazoMaxMeses;
-                existingPlanejamento.NomePlano = string.IsNullOrWhiteSpace(o.NomePlano) ? "Imóvel" : o.NomePlano.Trim();
-                existingPlanejamento.TipoInvestimento = o.TipoInvestimento;
-                existingPlanejamento.Estado = string.IsNullOrWhiteSpace(o.Estado) ? null : o.Estado.Trim().ToUpperInvariant();
-                existingPlanejamento.Cidade = string.IsNullOrWhiteSpace(o.Cidade) ? null : o.Cidade.Trim();
-
-                if (!string.IsNullOrEmpty(o.DataInicio))
+                if (draftDto.Objetivo != null)
                 {
-                    if (DateTime.TryParse(o.DataInicio, out var dt))
-                        existingPlanejamento.DataInicio = dt;
-                }
+                    var o = draftDto.Objetivo;
+                    existingPlanejamento.ValorImovel = o.ValorImovel;
+                    existingPlanejamento.PercentualEntrada = o.PercentualEntrada;
+                    existingPlanejamento.PercentualCustosExtras = o.PercentualCustosExtras;
+                    existingPlanejamento.ValorJaGuardado = o.ValorJaGuardado;
+                    existingPlanejamento.TaxaCdiAnual = o.TaxaCdiAnual;
+                    existingPlanejamento.PercentualCdi = o.PercentualCdi;
+                    existingPlanejamento.PrazoMaxMeses = o.PrazoMaxMeses;
+                    existingPlanejamento.NomePlano = string.IsNullOrWhiteSpace(o.NomePlano) ? "Imóvel" : o.NomePlano.Trim();
+                    existingPlanejamento.TipoInvestimento = o.TipoInvestimento;
+                    existingPlanejamento.Estado = string.IsNullOrWhiteSpace(o.Estado) ? null : o.Estado.Trim().ToUpperInvariant();
+                    existingPlanejamento.Cidade = string.IsNullOrWhiteSpace(o.Cidade) ? null : o.Cidade.Trim();
 
-                // Update CustosCompra subdocument directly in Planejamento
-                var parametros = await _parametrosRepo.GetAtivoAsync();
-                var valorEntrada = o.ValorImovel * o.PercentualEntrada / 100m;
-                var custoITBI = o.ValorImovel * (parametros?.CustoItbiPadrao ?? 0.02m);
-                var custoEscritura = o.ValorImovel * (parametros?.CustoEscrituraPadrao ?? 0.015m);
-                var custoRegistro = o.ValorImovel * (parametros?.CustoRegistroPadrao ?? 0.015m);
-                var totalNecessario = valorEntrada + (o.ValorImovel * o.PercentualCustosExtras / 100m);
-
-                if (existingPlanejamento.CustosCompra != null)
-                {
-                    existingPlanejamento.CustosCompra.ValorEntrada = valorEntrada;
-                    existingPlanejamento.CustosCompra.TotalNecessario = totalNecessario;
-                    existingPlanejamento.CustosCompra.CustoITBI = custoITBI;
-                    existingPlanejamento.CustosCompra.CustoEscritura = custoEscritura;
-                    existingPlanejamento.CustosCompra.CustoRegistro = custoRegistro;
-                    existingPlanejamento.CustosCompra.CalculadoEm = DateTime.UtcNow;
-                }
-                else
-                {
-                    existingPlanejamento.CustosCompra = new CustosCompra
+                    if (!string.IsNullOrEmpty(o.DataInicio))
                     {
-                        ValorEntrada = valorEntrada,
-                        TotalNecessario = totalNecessario,
-                        CustoITBI = custoITBI,
-                        CustoEscritura = custoEscritura,
-                        CustoRegistro = custoRegistro,
-                        CalculadoEm = DateTime.UtcNow,
-                    };
+                        if (TryParseDateInvariant(o.DataInicio, out var dt))
+                            existingPlanejamento.DataInicio = dt;
+                    }
+
+                    // Update CustosCompra subdocument directly in Planejamento
+                    var parametros = await _parametrosRepo.GetAtivoAsync();
+                    var valorEntrada = o.ValorImovel * o.PercentualEntrada / 100m;
+                    var custoITBI = o.ValorImovel * (parametros?.CustoItbiPadrao ?? 0.02m);
+                    var custoEscritura = o.ValorImovel * (parametros?.CustoEscrituraPadrao ?? 0.015m);
+                    var custoRegistro = o.ValorImovel * (parametros?.CustoRegistroPadrao ?? 0.015m);
+                    var totalNecessario = valorEntrada + (o.ValorImovel * o.PercentualCustosExtras / 100m);
+
+                    if (existingPlanejamento.CustosCompra != null)
+                    {
+                        existingPlanejamento.CustosCompra.ValorEntrada = valorEntrada;
+                        existingPlanejamento.CustosCompra.TotalNecessario = totalNecessario;
+                        existingPlanejamento.CustosCompra.CustoITBI = custoITBI;
+                        existingPlanejamento.CustosCompra.CustoEscritura = custoEscritura;
+                        existingPlanejamento.CustosCompra.CustoRegistro = custoRegistro;
+                        existingPlanejamento.CustosCompra.CalculadoEm = DateTime.UtcNow;
+                    }
+                    else
+                    {
+                        existingPlanejamento.CustosCompra = new CustosCompra
+                        {
+                            ValorEntrada = valorEntrada,
+                            TotalNecessario = totalNecessario,
+                            CustoITBI = custoITBI,
+                            CustoEscritura = custoEscritura,
+                            CustoRegistro = custoRegistro,
+                            CalculadoEm = DateTime.UtcNow,
+                        };
+                    }
                 }
-            }
 
-            // ── Map Banco Escolhido ──
-            if (draftDto.BancoEscolhido != null)
-            {
-                existingPlanejamento.BancoEscolhidoId = draftDto.BancoEscolhido.Id;
-                existingPlanejamento.BancoEscolhidoNome = draftDto.BancoEscolhido.Nome;
-                existingPlanejamento.BancoEscolhidoTaxa = draftDto.BancoEscolhido.Taxa;
-            }
-
-            // ── Map Aportes Extras → AporteExtraRepository ──
-            if (draftDto.AportesExtras != null)
-            {
-                // Delete existing AportesExtras to prevent duplication on save
-                await _aporteExtraRepo.DeleteByPlanejamentoIdAsync(id);
-
-                // Batch-insert all extras in a single SaveChanges call
-                var novasExtras = draftDto.AportesExtras.Select(a => new AporteExtra
+                // ── Map Banco Escolhido ──
+                if (draftDto.BancoEscolhido != null)
                 {
-                    PlanejamentoId = id,
-                    ParticipanteId = string.IsNullOrEmpty(a.PessoaId) ? "" : a.PessoaId,
-                    Data = !string.IsNullOrEmpty(a.Data) && DateTime.TryParse(a.Data, out var d) ? d : DateTime.UtcNow,
-                    Valor = a.Valor,
-                    Origem = a.Origem,
-                    Tipo = string.IsNullOrWhiteSpace(a.Tipo) ? "Aporte" : a.Tipo,
-                    Motivo = a.Motivo,
-                    Revertido = a.Revertido,
-                    RevertidoEm = !string.IsNullOrEmpty(a.RevertidoEm) && DateTime.TryParse(a.RevertidoEm, out var revDt) ? revDt : null,
-                }).ToList();
-                await _aporteExtraRepo.AddRangeAsync(novasExtras);
-            }
+                    existingPlanejamento.BancoEscolhidoId = draftDto.BancoEscolhido.Id;
+                    existingPlanejamento.BancoEscolhidoNome = draftDto.BancoEscolhido.Nome;
+                    existingPlanejamento.BancoEscolhidoTaxa = draftDto.BancoEscolhido.Taxa;
+                }
 
-            // ── Map AportesRegularesEditados + PorPessoa → HistoricoAporteRepository ──
-            if (draftDto.AportesRegularesEditados != null || draftDto.AportesRegularesEditadosPorPessoa != null)
-            {
-                // Delete existing edits to prevent accumulation of obsolete entries
-                await _historicoAporteRepo.DeleteByPlanejamentoIdAsync(id);
+                // ── Map Monthly Tracking Data ──
+                if (draftDto.MesesConcluidos != null)
+                {
+                    existingPlanejamento.MesesConcluidos = draftDto.MesesConcluidos;
+                }
 
-                // Accumulate all records and batch-insert in a single SaveChanges call
+                // ── Upsert Participantes FIRST so temporary frontend IDs (e.g., "p1") map to persisted IDs ──
+                var tempIdToRealId = new Dictionary<string, string>(StringComparer.Ordinal);
+                if (draftDto.Pessoas != null)
+                {
+                    var existingPlanParticipantes = (await _participanteRepo.GetByPlanejamentoIdAsync(id)).ToList();
+                    var keptParticipanteIds = new List<string>();
+
+                    for (int i = 0; i < draftDto.Pessoas.Count; i++)
+                    {
+                        var pDto = draftDto.Pessoas[i];
+                        Participante? participante = null;
+
+                        // 1. Tentar encontrar pelo Id exato (excluindo já mantidos para evitar duplicatas)
+                        if (!string.IsNullOrEmpty(pDto.Id))
+                            participante = existingPlanParticipantes.FirstOrDefault(p => p.Id == pDto.Id && !keptParticipanteIds.Contains(p.Id));
+
+                        // 2. Fallback para IDs temporários do frontend (ex: 'p1') ou mismatch
+                        if (participante == null && existingPlanParticipantes.Count > 0)
+                        {
+                            if (draftDto.Pessoas.Count == 1 && existingPlanParticipantes.Count == 1 && !keptParticipanteIds.Contains(existingPlanParticipantes[0].Id))
+                            {
+                                participante = existingPlanParticipantes[0];
+                            }
+                            else if (!string.IsNullOrWhiteSpace(pDto.Nome))
+                            {
+                                participante = existingPlanParticipantes.FirstOrDefault(p =>
+                                    !keptParticipanteIds.Contains(p.Id) &&
+                                    !string.IsNullOrEmpty(p.Nome) &&
+                                    p.Nome.Equals(pDto.Nome, StringComparison.OrdinalIgnoreCase));
+                            }
+                        }
+
+                        if (participante != null)
+                        {
+                            // Update existing participante fields
+                            participante.Nome = pDto.Nome ?? string.Empty;
+                            participante.RendaMensal = pDto.Renda_mensal;
+                            participante.RendaComplementar = pDto.Renda_complementar;
+                            participante.GastosMensais = pDto.Gastos_mensais;
+                            participante.UsarGastosDetalhados = pDto.Usar_gastos_detalhados;
+                            participante.SobraMensal = pDto.Renda_mensal + pDto.Renda_complementar - pDto.Gastos_mensais;
+                            participante.AporteMensal = pDto.Aporte_mensal;
+                            participante.DiaAporte = pDto.DiaAporte ?? 5;
+                            participante.ValorAtual = pDto.ValorAtual;
+                            participante.DataValorAtual = ParseCheckpointDate(pDto.DataValorAtual);
+
+                            // Update PatrimonioInicial subdocument directly in-place
+                            if (pDto.ValorInicial > 0)
+                            {
+                                var tipoInvestimento = pDto.TipoInvestimento ?? draftDto.Objetivo?.TipoInvestimento;
+                                var fonte = MapTipoInvestimentoToFonte(tipoInvestimento);
+                                if (participante.PatrimonioInicial != null)
+                                {
+                                    participante.PatrimonioInicial.Valor = pDto.ValorInicial;
+                                    participante.PatrimonioInicial.Fonte = fonte;
+                                    participante.PatrimonioInicial.TipoInvestimento = tipoInvestimento;
+                                    participante.PatrimonioInicial.RegistradoEm = DateTime.UtcNow;
+                                }
+                                else
+                                {
+                                    participante.PatrimonioInicial = new PatrimonioInicial
+                                    {
+                                        Valor = pDto.ValorInicial,
+                                        Fonte = fonte,
+                                        TipoInvestimento = tipoInvestimento,
+                                        RegistradoEm = DateTime.UtcNow,
+                                    };
+                                }
+                            }
+                            else
+                            {
+                                participante.PatrimonioInicial = null;
+                            }
+
+                            await _participanteRepo.UpdateAsync(participante.Id, participante);
+                            keptParticipanteIds.Add(participante.Id);
+                        }
+                        else
+                        {
+                            // Create new participante — NEVER trust client-supplied ObjectId for brand-new participant
+                            participante = new Participante
+                            {
+                                Id = ObjectId.GenerateNewId().ToString(),
+                                PlanejamentoId = id,
+                                Nome = pDto.Nome ?? string.Empty,
+                                RendaMensal = pDto.Renda_mensal,
+                                RendaComplementar = pDto.Renda_complementar,
+                                GastosMensais = pDto.Gastos_mensais,
+                                UsarGastosDetalhados = pDto.Usar_gastos_detalhados,
+                                SobraMensal = pDto.Renda_mensal + pDto.Renda_complementar - pDto.Gastos_mensais,
+                                AporteMensal = pDto.Aporte_mensal,
+                                DiaAporte = pDto.DiaAporte ?? 5,
+                                ValorAtual = pDto.ValorAtual,
+                                DataValorAtual = ParseCheckpointDate(pDto.DataValorAtual),
+                            };
+
+                            // Set PatrimonioInicial subdocument
+                            if (pDto.ValorInicial > 0)
+                            {
+                                var tipoInvestimento = pDto.TipoInvestimento ?? draftDto.Objetivo?.TipoInvestimento;
+                                var fonte = MapTipoInvestimentoToFonte(tipoInvestimento);
+                                participante.PatrimonioInicial = new PatrimonioInicial
+                                {
+                                    Valor = pDto.ValorInicial,
+                                    Fonte = fonte,
+                                    TipoInvestimento = tipoInvestimento,
+                                    RegistradoEm = DateTime.UtcNow,
+                                };
+                            }
+
+                            await _participanteRepo.CreateAsync(participante);
+                            keptParticipanteIds.Add(participante.Id);
+                        }
+
+                        if (!string.IsNullOrEmpty(pDto.Id))
+                        {
+                            tempIdToRealId[pDto.Id] = participante.Id;
+                        }
+
+                        // Replace GastosDetalhados for this participante (batch delete then batch insert)
+                        await _gastoDetalhadoRepo.DeleteByParticipanteIdAsync(participante.Id);
+                        if (pDto.Gastos_detalhados != null && pDto.Gastos_detalhados.Count > 0)
+                        {
+                            var gastosToAdd = pDto.Gastos_detalhados.Select(gDto => new GastoDetalhado
+                            {
+                                PlanejamentoId = id,
+                                ParticipanteId = participante.Id,
+                                Nome = gDto.Nome,
+                                Valor = gDto.Valor,
+                                Categoria = gDto.Categoria,
+                            }).ToList();
+                            await _gastoDetalhadoRepo.AddRangeAsync(gastosToAdd);
+                        }
+                    }
+
+                    // Delete any participantes that were removed from the draft
+                    var toDelete = existingPlanParticipantes.Where(p => !keptParticipanteIds.Contains(p.Id)).ToList();
+                    foreach (var old in toDelete)
+                    {
+                        await _gastoDetalhadoRepo.DeleteByParticipanteIdAsync(old.Id);
+                        await _participanteRepo.DeleteAsync(old.Id);
+                    }
+
+                    // Update planejamento reference list
+                    existingPlanejamento.ParticipantesIds = keptParticipanteIds;
+                }
+
+                // ── Map Aportes Extras → AporteExtraRepository (resolving temporary participant IDs) ──
+                if (draftDto.AportesExtras != null)
+                {
+                    await _aporteExtraRepo.DeleteByPlanejamentoIdAsync(id);
+
+                    var novasExtras = draftDto.AportesExtras.Select(a =>
+                    {
+                        var pessoaId = string.IsNullOrEmpty(a.PessoaId) ? "" : a.PessoaId;
+                        if (!string.IsNullOrEmpty(pessoaId) && tempIdToRealId.TryGetValue(pessoaId, out var resolvedPid))
+                            pessoaId = resolvedPid;
+
+                        return new AporteExtra
+                        {
+                            PlanejamentoId = id,
+                            ParticipanteId = pessoaId,
+                            Data = !string.IsNullOrEmpty(a.Data) && TryParseDateInvariant(a.Data, out var d) ? d : DateTime.UtcNow,
+                            Valor = a.Valor,
+                            Origem = a.Origem,
+                            Tipo = string.IsNullOrWhiteSpace(a.Tipo) ? "Aporte" : a.Tipo,
+                            Motivo = a.Motivo,
+                            Revertido = a.Revertido,
+                            RevertidoEm = !string.IsNullOrEmpty(a.RevertidoEm) && TryParseDateInvariant(a.RevertidoEm, out var revDt) ? revDt : null,
+                        };
+                    }).ToList();
+                    await _aporteExtraRepo.AddRangeAsync(novasExtras);
+                }
+
+                // ── Map AportesRegularesEditados + PorPessoa → HistoricoAporteRepository (selective deletion!) ──
                 var historicoList = new List<HistoricoAporte>();
 
                 if (draftDto.AportesRegularesEditados != null)
                 {
+                    await _historicoAporteRepo.DeleteGlobaisByPlanejamentoIdAsync(id);
                     historicoList.AddRange(draftDto.AportesRegularesEditados.Select(kvp => new HistoricoAporte
                     {
                         PlanejamentoId = id,
@@ -271,9 +447,13 @@ namespace ImovPlan.Application.Services
 
                 if (draftDto.AportesRegularesEditadosPorPessoa != null)
                 {
+                    await _historicoAporteRepo.DeletePorPessoaByPlanejamentoIdAsync(id);
                     foreach (var participanteKvp in draftDto.AportesRegularesEditadosPorPessoa)
                     {
-                        var participanteId = participanteKvp.Key;
+                        if (participanteKvp.Value == null) continue;
+                        var participanteId = tempIdToRealId.TryGetValue(participanteKvp.Key, out var resolvedPid)
+                            ? resolvedPid
+                            : participanteKvp.Key;
                         historicoList.AddRange(participanteKvp.Value.Select(mesKvp => new HistoricoAporte
                         {
                             PlanejamentoId = id,
@@ -285,161 +465,13 @@ namespace ImovPlan.Application.Services
                     }
                 }
 
-                await _historicoAporteRepo.AddRangeAsync(historicoList);
-            }
-
-            // ── Map Monthly Tracking Data ──
-            if (draftDto.MesesConcluidos != null)
-            {
-                existingPlanejamento.MesesConcluidos = draftDto.MesesConcluidos;
-            }
-
-            // ── Upsert Participantes ──
-            if (draftDto.Pessoas != null)
-            {
-                // Load existing people for this plan
-                var existingPlanParticipantes = (await _participanteRepo.GetByPlanejamentoIdAsync(id)).ToList();
-
-                var keptParticipanteIds = new List<string>();
-
-                for (int i = 0; i < draftDto.Pessoas.Count; i++)
+                if (historicoList.Count > 0)
                 {
-                    var pDto = draftDto.Pessoas[i];
-                    Participante? participante = null;
-
-                    // 1. Tentar encontrar pelo Id exato
-                    if (!string.IsNullOrEmpty(pDto.Id))
-                        participante = existingPlanParticipantes.FirstOrDefault(p => p.Id == pDto.Id);
-
-                    // 2. Fallback para IDs temporários do frontend (ex: 'p1') ou mismatch
-                    if (participante == null && existingPlanParticipantes.Count > 0)
-                    {
-                        if (draftDto.Pessoas.Count == 1 && existingPlanParticipantes.Count == 1)
-                        {
-                            participante = existingPlanParticipantes[0];
-                        }
-                        else if (!string.IsNullOrWhiteSpace(pDto.Nome))
-                        {
-                            participante = existingPlanParticipantes.FirstOrDefault(p =>
-                                !keptParticipanteIds.Contains(p.Id) &&
-                                p.Nome.Equals(pDto.Nome, StringComparison.OrdinalIgnoreCase));
-                        }
-                    }
-
-                    if (participante != null)
-                    {
-                        // Update existing participante fields
-                        participante.Nome = pDto.Nome;
-                        participante.RendaMensal = pDto.Renda_mensal;
-                        participante.RendaComplementar = pDto.Renda_complementar;
-                        participante.GastosMensais = pDto.Gastos_mensais;
-                        participante.UsarGastosDetalhados = pDto.Usar_gastos_detalhados;
-                        participante.SobraMensal = pDto.Renda_mensal + pDto.Renda_complementar - pDto.Gastos_mensais;
-                        participante.AporteMensal = pDto.Aporte_mensal;
-                        participante.DiaAporte = pDto.DiaAporte ?? 5;
-                        participante.ValorAtual = pDto.ValorAtual;
-                        participante.DataValorAtual = ParseCheckpointDate(pDto.DataValorAtual);
-                        
-                        // Update PatrimonioInicial subdocument directly in-place
-                        if (pDto.ValorInicial > 0)
-                        {
-                            var tipoInvestimento = pDto.TipoInvestimento ?? draftDto.Objetivo?.TipoInvestimento;
-                            var fonte = MapTipoInvestimentoToFonte(tipoInvestimento);
-                            if (participante.PatrimonioInicial != null)
-                            {
-                                participante.PatrimonioInicial.Valor = pDto.ValorInicial;
-                                participante.PatrimonioInicial.Fonte = fonte;
-                                participante.PatrimonioInicial.TipoInvestimento = tipoInvestimento;
-                                participante.PatrimonioInicial.RegistradoEm = DateTime.UtcNow;
-                            }
-                            else
-                            {
-                                participante.PatrimonioInicial = new PatrimonioInicial
-                                {
-                                    Valor = pDto.ValorInicial,
-                                    Fonte = fonte,
-                                    TipoInvestimento = tipoInvestimento,
-                                    RegistradoEm = DateTime.UtcNow,
-                                };
-                            }
-                        }
-                        else
-                        {
-                            participante.PatrimonioInicial = null;
-                        }
-                        
-                        await _participanteRepo.UpdateAsync(participante.Id, participante);
-                        keptParticipanteIds.Add(participante.Id);
-                    }
-                    else
-                    {
-                        // Create new participante
-                        participante = new Participante
-                        {
-                            Id = !string.IsNullOrEmpty(pDto.Id) && ObjectId.TryParse(pDto.Id, out _) ? pDto.Id : ObjectId.GenerateNewId().ToString(),
-                            PlanejamentoId = id,
-                            Nome = pDto.Nome,
-                            RendaMensal = pDto.Renda_mensal,
-                            RendaComplementar = pDto.Renda_complementar,
-                            GastosMensais = pDto.Gastos_mensais,
-                            UsarGastosDetalhados = pDto.Usar_gastos_detalhados,
-                            SobraMensal = pDto.Renda_mensal + pDto.Renda_complementar - pDto.Gastos_mensais,
-                            AporteMensal = pDto.Aporte_mensal,
-                            DiaAporte = pDto.DiaAporte ?? 5,
-                            ValorAtual = pDto.ValorAtual,
-                            DataValorAtual = ParseCheckpointDate(pDto.DataValorAtual),
-                        };
-
-                        // Set PatrimonioInicial subdocument
-                        if (pDto.ValorInicial > 0)
-                        {
-                            var tipoInvestimento = pDto.TipoInvestimento ?? draftDto.Objetivo?.TipoInvestimento;
-                            var fonte = MapTipoInvestimentoToFonte(tipoInvestimento);
-                            participante.PatrimonioInicial = new PatrimonioInicial
-                            {
-                                Valor = pDto.ValorInicial,
-                                Fonte = fonte,
-                                TipoInvestimento = tipoInvestimento,
-                                RegistradoEm = DateTime.UtcNow,
-                            };
-                        }
-
-                        await _participanteRepo.CreateAsync(participante);
-                        keptParticipanteIds.Add(participante.Id);
-                    }
-
-                    // Replace GastosDetalhados for this participante (batch delete then batch insert)
-                    await _gastoDetalhadoRepo.DeleteByParticipanteIdAsync(participante.Id);
-                    if (pDto.Gastos_detalhados != null && pDto.Gastos_detalhados.Count > 0)
-                    {
-                        var gastosToAdd = pDto.Gastos_detalhados.Select(gDto => new GastoDetalhado
-                        {
-                            PlanejamentoId = id,
-                            ParticipanteId = participante.Id,
-                            Nome = gDto.Nome,
-                            Valor = gDto.Valor,
-                            Categoria = gDto.Categoria,
-                        }).ToList();
-                        await _gastoDetalhadoRepo.AddRangeAsync(gastosToAdd);
-                    }
+                    await _historicoAporteRepo.AddRangeAsync(historicoList);
                 }
 
-                // Delete any participantes that were removed from the draft
-                var toDelete = existingPlanParticipantes.Where(p => !keptParticipanteIds.Contains(p.Id)).ToList();
-                foreach (var old in toDelete)
-                {
-                    var gastos = await _gastoDetalhadoRepo.GetByParticipanteIdAsync(old.Id);
-                    foreach (var g in gastos)
-                        await _gastoDetalhadoRepo.DeleteAsync(g.Id);
-                    await _participanteRepo.DeleteAsync(old.Id);
-                }
-
-                // Update planejamento reference list
-                existingPlanejamento.ParticipantesIds = keptParticipanteIds;
-            }
-
-            await _planejamentoRepo.UpdateAsync(id, existingPlanejamento);
-            return true;
+                await _planejamentoRepo.UpdateAsync(id, existingPlanejamento);
+                return true;
             }
             catch (Exception ex)
             {
@@ -449,6 +481,7 @@ namespace ImovPlan.Application.Services
             finally
             {
                 semaphore.Release();
+                PruneIdleLocks(_locks);
             }
         }
 
@@ -531,6 +564,7 @@ namespace ImovPlan.Application.Services
 
             // Deletar o Planejamento
             await _planejamentoRepo.DeleteAsync(planejamentoId);
+            _locks.TryRemove(planejamentoId, out _);
         }
 
         private async Task<PlanoDraftDto> BuildDraftDtoAsync(Planejamento planejamento)
@@ -569,14 +603,14 @@ namespace ImovPlan.Application.Services
                 aportesRegularesEditados = aporteEdits
                     .Where(a => string.IsNullOrEmpty(a.ParticipanteId))
                     .GroupBy(a => a.Mes)
-                    .ToDictionary(g => g.Key, g => g.Last().ValorEditado);
+                    .ToDictionary(g => g.Key, g => g.OrderBy(a => a.EditadoEm).Last().ValorEditado);
 
                 aportesRegularesEditadosPorPessoa = aporteEdits
                     .Where(a => !string.IsNullOrEmpty(a.ParticipanteId))
                     .GroupBy(a => a.ParticipanteId)
                     .ToDictionary(
                         g => g.Key,
-                        g => g.GroupBy(a => a.Mes).ToDictionary(g2 => g2.Key, g2 => g2.Last().ValorEditado)
+                        g => g.GroupBy(a => a.Mes).ToDictionary(g2 => g2.Key, g2 => g2.OrderBy(a => a.EditadoEm).Last().ValorEditado)
                     );
             }
             catch (Exception ex)
@@ -702,6 +736,38 @@ namespace ImovPlan.Application.Services
                 out var parsed)
                 ? parsed
                 : null;
+        }
+
+        private static bool TryParseDateInvariant(string value, out DateTime parsed)
+        {
+            if (DateTime.TryParseExact(
+                value,
+                "yyyy-MM-dd",
+                System.Globalization.CultureInfo.InvariantCulture,
+                System.Globalization.DateTimeStyles.None,
+                out parsed))
+            {
+                return true;
+            }
+
+            return DateTime.TryParse(
+                value,
+                System.Globalization.CultureInfo.InvariantCulture,
+                System.Globalization.DateTimeStyles.AssumeUniversal | System.Globalization.DateTimeStyles.AdjustToUniversal,
+                out parsed);
+        }
+
+        private static void PruneIdleLocks(System.Collections.Concurrent.ConcurrentDictionary<string, SemaphoreSlim> dict)
+        {
+            if (dict.Count <= 500) return;
+
+            foreach (var kvp in dict)
+            {
+                if (kvp.Value.CurrentCount == 1)
+                {
+                    dict.TryRemove(kvp.Key, out _);
+                }
+            }
         }
 
         private static FonteSaldo MapTipoInvestimentoToFonte(string? tipo)

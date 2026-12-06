@@ -1,6 +1,9 @@
+using System.Collections.Generic;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.Extensions.Caching.Memory;
+using MongoDB.Bson;
 using ImovPlan.API.Extensions;
 using ImovPlan.Domain.Entities;
 using ImovPlan.Domain.Interfaces;
@@ -14,13 +17,19 @@ namespace ImovPlan.API.Controllers
     {
         private readonly IParticipanteRepository _participanteRepository;
         private readonly IPlanejamentoRepository _planejamentoRepository;
+        private readonly IGastoDetalhadoRepository _gastoDetalhadoRepository;
+        private readonly IMemoryCache _cache;
 
         public ParticipanteController(
             IParticipanteRepository participanteRepository,
-            IPlanejamentoRepository planejamentoRepository)
+            IPlanejamentoRepository planejamentoRepository,
+            IGastoDetalhadoRepository gastoDetalhadoRepository,
+            IMemoryCache cache)
         {
             _participanteRepository = participanteRepository;
             _planejamentoRepository = planejamentoRepository;
+            _gastoDetalhadoRepository = gastoDetalhadoRepository;
+            _cache = cache;
         }
 
         [HttpGet]
@@ -64,7 +73,18 @@ namespace ImovPlan.API.Controllers
             if (planejamento == null || planejamento.UsuarioId != usuarioId)
                 return NotFound(new { message = "Não encontrado." });
 
+            // Sempre gera um novo ObjectId para evitar colisão ou sequestro de ID
+            participante.Id = ObjectId.GenerateNewId().ToString();
             var created = await _participanteRepository.CreateAsync(participante);
+
+            planejamento.ParticipantesIds ??= new List<string>();
+            if (!planejamento.ParticipantesIds.Contains(created.Id))
+            {
+                planejamento.ParticipantesIds.Add(created.Id);
+                await _planejamentoRepository.UpdateAsync(planejamento.Id, planejamento);
+            }
+
+            _cache.Remove(SimulacaoController.GetUltimaSimulacaoCacheKey(usuarioId, planejamento.Id));
             return CreatedAtAction(nameof(GetById), new { id = created.Id }, created);
         }
 
@@ -85,6 +105,7 @@ namespace ImovPlan.API.Controllers
 
             participante.PlanejamentoId = existing.PlanejamentoId;
             await _participanteRepository.UpdateAsync(id, participante);
+            _cache.Remove(SimulacaoController.GetUltimaSimulacaoCacheKey(usuarioId, planejamento.Id));
             return NoContent();
         }
 
@@ -103,7 +124,15 @@ namespace ImovPlan.API.Controllers
             if (planejamento == null || planejamento.UsuarioId != usuarioId)
                 return NotFound(new { message = "Não encontrado." });
 
+            await _gastoDetalhadoRepository.DeleteByParticipanteIdAsync(id);
             await _participanteRepository.DeleteAsync(id);
+
+            if (planejamento.ParticipantesIds != null && planejamento.ParticipantesIds.Remove(id))
+            {
+                await _planejamentoRepository.UpdateAsync(planejamento.Id, planejamento);
+            }
+
+            _cache.Remove(SimulacaoController.GetUltimaSimulacaoCacheKey(usuarioId, planejamento.Id));
             return NoContent();
         }
     }

@@ -11,6 +11,7 @@ namespace ImovPlan.Application.DTOs
         public decimal? PercentualCustosExtras { get; set; }
         public int? PrazoMaxMeses { get; set; }
         public string? DataInicio { get; set; }
+        public string? TipoInvestimento { get; set; }
         public List<AporteMensalDto> AportesMensais { get; set; } = new();
         public List<AporteExtraDto> AportesExtras { get; set; } = new();
         public Dictionary<int, decimal>? AportesRegularesEditados { get; set; }

@@ -100,8 +100,32 @@ builder.Services.AddCors(options =>
 builder.Services.Configure<ForwardedHeadersOptions>(o =>
 {
     o.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
-    o.KnownNetworks.Clear();
-    o.KnownProxies.Clear();
+    o.ForwardLimit = 1;
+
+    var trustedProxiesEnv = builder.Configuration["TRUSTED_PROXIES"];
+    if (!string.IsNullOrWhiteSpace(trustedProxiesEnv))
+    {
+        foreach (var entry in trustedProxiesEnv.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            if (System.Net.IPAddress.TryParse(entry, out var ip))
+            {
+                o.KnownProxies.Add(ip);
+            }
+            else if (entry.Contains('/'))
+            {
+                var parts = entry.Split('/');
+                if (parts.Length == 2 && System.Net.IPAddress.TryParse(parts[0], out var prefix) && int.TryParse(parts[1], out var prefixLen))
+                {
+                    o.KnownNetworks.Add(new Microsoft.AspNetCore.HttpOverrides.IPNetwork(prefix, prefixLen));
+                }
+            }
+        }
+    }
+    else if (string.Equals(builder.Configuration["TRUST_PROXY_HEADERS"], "true", StringComparison.OrdinalIgnoreCase))
+    {
+        o.KnownNetworks.Clear();
+        o.KnownProxies.Clear();
+    }
 });
 
 builder.Services.AddRateLimiter(options =>
@@ -131,18 +155,18 @@ builder.Services.AddHttpClient("Nominatim", client =>
 });
 
 // Configure JWT Authentication
-var jwtKey = builder.Configuration["JWT_SECRET"];
+var jwtKey = builder.Configuration["JWT_SECRET"] ?? builder.Configuration["JWT:Key"];
 if (string.IsNullOrEmpty(jwtKey))
 {
-    throw new InvalidOperationException("JWT_SECRET configuration is required. Set it in environment variables or appsettings.json.");
+    throw new InvalidOperationException("JWT_SECRET (or JWT:Key) configuration is required. Set it in environment variables or appsettings.json.");
 }
 var jwtKeyBytes = Encoding.UTF8.GetBytes(jwtKey);
 if (jwtKeyBytes.Length < 32)
 {
     throw new InvalidOperationException("JWT_SECRET must be at least 32 bytes long when using HS256. Update the key in environment variables or appsettings.");
 }
-var jwtIssuer = builder.Configuration["JWT_ISSUER"] ?? "ImovPlanAPI";
-var jwtAudience = builder.Configuration["JWT_AUDIENCE"] ?? "ImovPlanClient";
+var jwtIssuer = builder.Configuration["JWT_ISSUER"] ?? builder.Configuration["JWT:Issuer"] ?? "ImovPlanAPI";
+var jwtAudience = builder.Configuration["JWT_AUDIENCE"] ?? builder.Configuration["JWT:Audience"] ?? "ImovPlanClient";
 
 builder.Services.AddAuthentication(options =>
 {

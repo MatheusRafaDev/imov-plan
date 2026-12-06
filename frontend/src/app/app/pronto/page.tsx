@@ -1,8 +1,8 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { useRouter } from "next/navigation";
-import { usePlanLogic } from "@/hooks/usePlanLogic";;
+import { usePlanLogic } from "@/hooks/usePlanLogic";
 import { Card } from "@/components/ui/card";
 import { MoneyInput } from "@/components/MoneyInput";
 import { Label } from "@/components/ui/label";
@@ -31,16 +31,22 @@ export default function ProntoPage() {
   const [resultado, setResultado] = useState<any>(null);
   const [loading, setLoading] = useState(false);
   const [sistemaAtivo, setSistemaAtivo] = useState<"sac" | "price">("sac");
+  const requestIdRef = useRef(0);
 
   const simular = useCallback(async () => {
-    if (!form.taxaAnual || !form.prazoMeses || valorFinanciado <= 0) return;
+    const taxaNum = Number(form.taxaAnual);
+    const prazoNum = Number(form.prazoMeses);
+    if (!taxaNum || taxaNum <= 0 || !prazoNum || prazoNum < 1 || prazoNum > 1200 || valorFinanciado <= 0) return;
+
+    const currentRequestId = ++requestIdRef.current;
     setLoading(true);
     try {
       const raw = await FinanciamentoService.simular({
         valorFinanciado,
-        taxaAnual: Number(form.taxaAnual),
-        prazoMeses: Number(form.prazoMeses),
+        taxaAnual: taxaNum,
+        prazoMeses: prazoNum,
       });
+      if (currentRequestId !== requestIdRef.current) return;
       // Backend returns PascalCase (SAC.Parcelas[].Mes, etc.) — normalize
       const normalize = (obj: any) => ({
         parcelas: (obj?.Parcelas ?? obj?.parcelas ?? []).map((p: any) => ({
@@ -56,17 +62,20 @@ export default function ProntoPage() {
         price: normalize(raw.PRICE ?? raw.price),
       });
     } catch (error) {
+      if (currentRequestId !== requestIdRef.current) return;
       console.error("Erro ao simular:", error);
     } finally {
-      setLoading(false);
+      if (currentRequestId === requestIdRef.current) {
+        setLoading(false);
+      }
     }
   }, [form.taxaAnual, form.prazoMeses, valorFinanciado]);
 
-  // Simulate automatically when all fields are filled
+  // Simulate automatically with debounce when all fields are filled
   useEffect(() => {
     const { valorImovel, taxaAnual, prazoMeses } = form;
     if (valorImovel && taxaAnual && prazoMeses && Number(valorFinanciado) > 0) {
-      const t = setTimeout(() => simular(), 0);
+      const t = setTimeout(() => simular(), 300);
       return () => clearTimeout(t);
     }
   }, [form, valorFinanciado, simular]);

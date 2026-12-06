@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Linq;
 using System.Net.Http;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Threading.Tasks;
 using ImovPlan.Application.Services.Interfaces;
 using ImovPlan.Domain.Entities;
@@ -78,8 +79,8 @@ namespace ImovPlan.Infrastructure.Services
                                             DistanciaMetros = dist,
                                             Tags = new Dictionary<string, string>
                                             {
-                                                { "rating", place.Rating?.ToString() ?? "0" },
-                                                { "reviews", place.Reviews?.ToString() ?? "0" },
+                                                { "rating", place.Rating?.ToString(CultureInfo.InvariantCulture) ?? "0" },
+                                                { "reviews", place.Reviews?.ToString(CultureInfo.InvariantCulture) ?? "0" },
                                                 { "address", place.Address ?? "" },
                                                 { "source", "google" }
                                             }
@@ -119,6 +120,7 @@ namespace ImovPlan.Infrastructure.Services
             var a = Math.Sin(dp / 2) * Math.Sin(dp / 2) +
                     Math.Cos(p1) * Math.Cos(p2) *
                     Math.Sin(dl / 2) * Math.Sin(dl / 2);
+            a = Math.Min(1.0, Math.Max(0.0, a));
             var c = 2 * Math.Atan2(Math.Sqrt(a), Math.Sqrt(1 - a));
 
             return R * c;
@@ -126,22 +128,37 @@ namespace ImovPlan.Infrastructure.Services
 
         private class SerpApiLocalResponse
         {
+            [JsonPropertyName("local_results")]
             public List<SerpApiLocalResult>? LocalResults { get; set; }
         }
 
         private class SerpApiLocalResult
         {
+            [JsonPropertyName("title")]
             public string? Title { get; set; }
+
+            [JsonPropertyName("place_id")]
             public string? PlaceId { get; set; }
+
+            [JsonPropertyName("rating")]
             public double? Rating { get; set; }
+
+            [JsonPropertyName("reviews")]
             public int? Reviews { get; set; }
+
+            [JsonPropertyName("address")]
             public string? Address { get; set; }
+
+            [JsonPropertyName("gps_coordinates")]
             public GpsCoordinates? GpsCoordinates { get; set; }
         }
 
         private class GpsCoordinates
         {
+            [JsonPropertyName("latitude")]
             public double Latitude { get; set; }
+
+            [JsonPropertyName("longitude")]
             public double Longitude { get; set; }
         }
     }

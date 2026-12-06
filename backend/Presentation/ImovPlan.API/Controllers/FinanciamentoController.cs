@@ -46,9 +46,9 @@ namespace ImovPlan.API.Controllers
         }
 
         [HttpPost("fgts")]
-        public IActionResult SimularFGTS([FromBody] FgtsRequest request)
+        public async Task<IActionResult> SimularFGTS([FromBody] FgtsRequest request)
         {
-            var resultado = _financiamentoService.SimularFGTS(
+            var resultado = await _financiamentoService.SimularFGTSAsync(
                 request.SaldoDevedor,
                 request.SaldoFgts,
                 request.Modalidade,

@@ -31,9 +31,13 @@ function formatDateLabel(isoDate: string): string {
 
 function formatAxisDate(isoDate: string): string {
   try {
-    const d = new Date(isoDate.includes("T") ? isoDate : isoDate + "T12:00:00");
-    const year = d.getFullYear().toString().slice(2);
-    const month = (d.getMonth() + 1).toString().padStart(2, "0");
+    const match = String(isoDate).match(/^(\d{4})-(\d{2})/);
+    if (match) {
+      return `${match[2]}/${match[1].slice(2)}`;
+    }
+    const d = new Date(isoDate.includes("T") ? isoDate : isoDate + "T12:00:00Z");
+    const year = d.getUTCFullYear().toString().slice(2);
+    const month = (d.getUTCMonth() + 1).toString().padStart(2, "0");
     return `${month}/${year}`;
   } catch {
     return isoDate;

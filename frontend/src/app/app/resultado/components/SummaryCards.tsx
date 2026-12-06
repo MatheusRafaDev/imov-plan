@@ -35,23 +35,28 @@ function resolveMetaCard(summary: SimulacaoSummary): {
     };
   }
 
-  // Quando não atingiu a meta, usa dataPrevistaAlvo diretamente (mesma lógica do planejamento)
-  // para garantir consistência entre as páginas
-  if (summary.dataPrevistaAlvo) {
+  // Sem acúmulo ou sem avanço rumo à meta
+  if (
+    summary.totalAcumulado <= 0 ||
+    (summary.totalNecessario > 0 && summary.falta >= summary.totalNecessario)
+  ) {
     return {
-      value: `Estimativa: ${formatDate(summary.dataPrevistaAlvo)}`,
-      variant: "warning",
-      subtitle: "Mantendo os aportes e a rentabilidade atuais.",
-      icon: <Clock className="w-3.5 h-3.5" />,
+      value: "Meta não atingível",
+      variant: "muted",
+      subtitle: "Considere aumentar aportes, ampliar o prazo ou revisar a rentabilidade.",
+      icon: <CalendarCheck className="w-3.5 h-3.5" />,
     };
   }
 
-  // impossivel
+  // Há acúmulo, mas insuficiente dentro do prazo estipulado
   return {
-    value: "Meta não atingível",
-    variant: "muted",
-    subtitle: "Considere aumentar aportes, ampliar o prazo ou revisar a rentabilidade.",
-    icon: <CalendarCheck className="w-3.5 h-3.5" />,
+    value: "Meta não atingida no prazo",
+    variant: "warning",
+    subtitle:
+      summary.falta > 0
+        ? `Faltam ${formatCurrency(summary.falta)} ao final do prazo.`
+        : "Considere aumentar aportes ou ampliar o prazo.",
+    icon: <Clock className="w-3.5 h-3.5" />,
   };
 }
 

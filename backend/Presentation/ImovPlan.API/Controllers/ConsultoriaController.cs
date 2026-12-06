@@ -4,6 +4,7 @@ using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.RateLimiting;
 using ImovPlan.Application.DTOs;
 using ImovPlan.Application.Services.Interfaces;
 
@@ -12,6 +13,7 @@ namespace ImovPlan.API.Controllers
     [ApiController]
     [Route("api/[controller]")]
     [Authorize]
+    [EnableRateLimiting("ia")]
     public class ConsultoriaController : ControllerBase
     {
         private readonly IAiConsultingService _aiService;
@@ -51,6 +53,7 @@ namespace ImovPlan.API.Controllers
             if (request == null || request.Pessoas == null || request.Pessoas.Count == 0)
             {
                 Response.StatusCode = 400;
+                Response.ContentType = "application/json";
                 await Response.WriteAsync("{\"message\":\"Dados do usuário são obrigatórios para a análise.\"}", cancellationToken);
                 return;
             }
@@ -65,8 +68,8 @@ namespace ImovPlan.API.Controllers
                 {
                     if (cancellationToken.IsCancellationRequested) break;
 
-                    // Formato SSE: "data: <payload>\n\n"
-                    var escaped = chunk.Replace("\n", "\\n");
+                    // Formato SSE: "data: <payload>\n\n" (escapa \r e \n para manter framing íntegro)
+                    var escaped = chunk.Replace("\r", "\\r").Replace("\n", "\\n");
                     await Response.WriteAsync($"data: {escaped}\n\n", cancellationToken);
                     await Response.Body.FlushAsync(cancellationToken);
                 }
@@ -85,6 +88,7 @@ namespace ImovPlan.API.Controllers
                 if (!Response.HasStarted)
                 {
                     Response.StatusCode = 500;
+                    Response.ContentType = "application/json";
                     await Response.WriteAsync("{\"message\":\"Falha ao processar o streaming da IA.\"}", cancellationToken);
                 }
             }

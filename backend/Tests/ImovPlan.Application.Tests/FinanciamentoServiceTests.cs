@@ -122,5 +122,48 @@ namespace ImovPlan.Application.Tests
             Assert.Equal(parcelaEsperada, parcelaP1);
             Assert.Equal(saldoEsperado, saldoDevedorP1);
         }
+
+        [Fact]
+        public void SimularPrice_ComTaxaZeroOuExtrema_NaoDeveLancarExcecao()
+        {
+            var resZero = _service.SimularPrice(120000m, 0m, 120);
+            using (var docZero = JsonDocument.Parse(JsonSerializer.Serialize(resZero)))
+            {
+                var p1 = docZero.RootElement.GetProperty("Parcelas").EnumerateArray().First();
+                Assert.Equal(1000m, p1.GetProperty("Parcela").GetDecimal());
+            }
+
+            var resExtremo = _service.SimularPrice(100000m, 100m, 1200);
+            using var docExt = JsonDocument.Parse(JsonSerializer.Serialize(resExtremo));
+            Assert.Equal(1200, docExt.RootElement.GetProperty("Parcelas").GetArrayLength());
+        }
+
+        [Fact]
+        public void CalcularCET_ComEntradasValidasEExtremas_DeveRetornarValorFinito()
+        {
+            var cetNormal = _service.CalcularCET(300000m, 10.5m, 360, 0.0003m, 0.0001m, 25m);
+            Assert.True(cetNormal >= 10.5m && cetNormal < 20m);
+
+            var cetExtremo = _service.CalcularCET(100000m, 50m, 1200, 0m, 0m, 0m);
+            Assert.True(cetExtremo >= 0m);
+        }
+
+        [Fact]
+        public async System.Threading.Tasks.Task SimularFGTSAsync_Modalidade3_DeveRespeitarSaldoEPrazoRestante()
+        {
+            // Parcela = 2000, desconto máximo 80% = 1600/mês. Saldo FGTS = 4800 => 3 meses (não 12!)
+            var res = await _service.SimularFGTSAsync(200000m, 4800m, 3, 2000m, 24);
+            using (var doc = JsonDocument.Parse(JsonSerializer.Serialize(res)))
+            {
+                Assert.Equal(400m, doc.RootElement.GetProperty("ParcelaPagaPeloCliente").GetDecimal());
+                Assert.Equal(3, doc.RootElement.GetProperty("DuracaoMeses").GetInt32());
+            }
+
+            // Saldo FGTS = 0 => 0 meses, sem desconto
+            var resZero = await _service.SimularFGTSAsync(200000m, 0m, 3, 2000m, 24);
+            using var docZero = JsonDocument.Parse(JsonSerializer.Serialize(resZero));
+            Assert.Equal(2000m, docZero.RootElement.GetProperty("ParcelaPagaPeloCliente").GetDecimal());
+            Assert.Equal(0, docZero.RootElement.GetProperty("DuracaoMeses").GetInt32());
+        }
     }
 }

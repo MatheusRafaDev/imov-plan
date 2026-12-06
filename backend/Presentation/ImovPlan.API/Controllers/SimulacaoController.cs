@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Mvc;
@@ -20,14 +22,17 @@ namespace ImovPlan.API.Controllers
         private readonly ISimulacaoService _simulacaoService;
         private readonly IPlanejamentoRepository _planejamentoRepository;
         private readonly IHistoricoSimulacaoRepository _historicoRepository;
-        private readonly Microsoft.Extensions.Caching.Memory.IMemoryCache _cache;
+        private readonly IMemoryCache _cache;
         private readonly Microsoft.Extensions.Logging.ILogger<SimulacaoController> _logger;
+
+        public static string GetUltimaSimulacaoCacheKey(string usuarioId, string planoId) =>
+            $"ultima_simulacao_{usuarioId}_{planoId}";
 
         public SimulacaoController(
             ISimulacaoService simulacaoService,
             IPlanejamentoRepository planejamentoRepository,
             IHistoricoSimulacaoRepository historicoRepository,
-            Microsoft.Extensions.Caching.Memory.IMemoryCache cache,
+            IMemoryCache cache,
             Microsoft.Extensions.Logging.ILogger<SimulacaoController> logger)
         {
             _simulacaoService = simulacaoService;
@@ -49,15 +54,16 @@ namespace ImovPlan.API.Controllers
                 if (string.IsNullOrEmpty(usuarioId))
                     return Unauthorized(new { message = "Não autorizado." });
 
-                var cacheKey = $"ultima_simulacao_{planoId}";
+                // SEMPRE valida propriedade do plano ANTES de consultar o cache (evita IDOR)
+                var planejamento = await _planejamentoRepository.GetByIdAsync(planoId);
+                if (planejamento == null || planejamento.UsuarioId != usuarioId)
+                    return NotFound(new { message = "Planejamento não encontrado" });
+
+                var cacheKey = GetUltimaSimulacaoCacheKey(usuarioId, planoId);
                 if (_cache.TryGetValue(cacheKey, out SimulacaoResultDto? cachedDto) && cachedDto != null)
                 {
                     return Ok(cachedDto);
                 }
-
-                var planejamento = await _planejamentoRepository.GetByIdAsync(planoId);
-                if (planejamento == null || planejamento.UsuarioId != usuarioId)
-                    return NotFound(new { message = "Planejamento não encontrado" });
 
                 var ultimoRegistro = await _historicoRepository.GetUltimoByPlanejamentoIdAsync(planoId);
                 if (ultimoRegistro == null)
@@ -72,7 +78,7 @@ namespace ImovPlan.API.Controllers
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Erro ao recuperar última simulação do plano {PlanoId}", planoId);
-                return NoContent();
+                return StatusCode(500, new { message = "Erro ao recuperar última simulação." });
             }
         }
 
@@ -87,35 +93,62 @@ namespace ImovPlan.API.Controllers
             if (planejamento == null || string.IsNullOrEmpty(usuarioId) || planejamento.UsuarioId != usuarioId)
                 return NotFound(new { message = "Planejamento não encontrado" });
 
-            if (request.ValorJaGuardado.HasValue)
-                planejamento.ValorJaGuardado = request.ValorJaGuardado.Value;
+            // Clona o planejamento para aplicar overrides temporários sem risco de mutação no banco
+            var simPlanejamento = new Planejamento
+            {
+                Id = planejamento.Id,
+                NomePlano = planejamento.NomePlano,
+                ValorImovel = planejamento.ValorImovel,
+                PercentualEntrada = planejamento.PercentualEntrada,
+                PercentualCustosExtras = planejamento.PercentualCustosExtras,
+                ValorJaGuardado = planejamento.ValorJaGuardado,
+                PrazoMaxMeses = planejamento.PrazoMaxMeses,
+                TaxaCdiAnual = planejamento.TaxaCdiAnual,
+                PercentualCdi = planejamento.PercentualCdi,
+                DataInicio = planejamento.DataInicio,
+                TipoInvestimento = planejamento.TipoInvestimento,
+                ParticipantesIds = planejamento.ParticipantesIds != null ? new List<string>(planejamento.ParticipantesIds) : new List<string>(),
+                UsuarioId = planejamento.UsuarioId,
+                CustosCompra = planejamento.CustosCompra
+            };
 
-            if (request.ValorImovel.HasValue && request.ValorImovel.Value > 0)
-                planejamento.ValorImovel = request.ValorImovel.Value;
+            if (request.ValorJaGuardado.HasValue && request.ValorJaGuardado.Value >= 0m)
+                simPlanejamento.ValorJaGuardado = request.ValorJaGuardado.Value;
 
-            if (request.PercentualEntrada.HasValue && request.PercentualEntrada.Value > 0)
-                planejamento.PercentualEntrada = request.PercentualEntrada.Value;
+            if (request.ValorImovel.HasValue && request.ValorImovel.Value > 0m)
+                simPlanejamento.ValorImovel = request.ValorImovel.Value;
 
-            if (request.PercentualCustosExtras.HasValue)
-                planejamento.PercentualCustosExtras = request.PercentualCustosExtras.Value;
+            if (request.PercentualEntrada.HasValue && request.PercentualEntrada.Value >= 0m)
+                simPlanejamento.PercentualEntrada = request.PercentualEntrada.Value;
+
+            if (request.PercentualCustosExtras.HasValue && request.PercentualCustosExtras.Value >= 0m)
+                simPlanejamento.PercentualCustosExtras = request.PercentualCustosExtras.Value;
 
             if (request.PrazoMaxMeses.HasValue && request.PrazoMaxMeses.Value > 0)
-                planejamento.PrazoMaxMeses = request.PrazoMaxMeses.Value;
+                simPlanejamento.PrazoMaxMeses = request.PrazoMaxMeses.Value;
 
-            if (!string.IsNullOrEmpty(request.DataInicio) && DateTime.TryParse(request.DataInicio, out var dtInicio))
-                planejamento.DataInicio = dtInicio;
+            if (!string.IsNullOrWhiteSpace(request.TipoInvestimento))
+                simPlanejamento.TipoInvestimento = request.TipoInvestimento.Trim();
 
-            var totalNecessario = planejamento.CustosCompra?.TotalNecessario ?? 0m;
-            if (planejamento.ValorImovel.HasValue && (planejamento.PercentualEntrada.HasValue || planejamento.PercentualCustosExtras.HasValue))
+            if (!string.IsNullOrEmpty(request.DataInicio))
             {
-                var entrada = (planejamento.ValorImovel.Value * (planejamento.PercentualEntrada ?? 20m)) / 100m;
-                var extras = (planejamento.ValorImovel.Value * (planejamento.PercentualCustosExtras ?? 0m)) / 100m;
+                if (DateTime.TryParseExact(request.DataInicio, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var dtExact))
+                    simPlanejamento.DataInicio = dtExact;
+                else if (DateTime.TryParse(request.DataInicio, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var dtInicio))
+                    simPlanejamento.DataInicio = dtInicio;
+            }
+
+            var totalNecessario = simPlanejamento.CustosCompra?.TotalNecessario ?? 0m;
+            if (simPlanejamento.ValorImovel.HasValue && (simPlanejamento.PercentualEntrada.HasValue || simPlanejamento.PercentualCustosExtras.HasValue))
+            {
+                var entrada = (simPlanejamento.ValorImovel.Value * (simPlanejamento.PercentualEntrada ?? 20m)) / 100m;
+                var extras = (simPlanejamento.ValorImovel.Value * (simPlanejamento.PercentualCustosExtras ?? 0m)) / 100m;
                 totalNecessario = entrada + extras;
             }
-            
-            var resultado = await _simulacaoService.ExecutarSimulacaoAsync(
+
+            await _simulacaoService.ExecutarSimulacaoAsync(
                 request,
-                planejamento,
+                simPlanejamento,
                 totalNecessario,
                 origem: "manual");
 
@@ -127,8 +160,8 @@ namespace ImovPlan.API.Controllers
             var evolucao = await _historicoRepository.GetEvolucaoBySimulacaoIdAsync(ultimoRegistro.Id);
             var result = MapToDto(ultimoRegistro, evolucao);
 
-            // Atualiza o cache da última simulação
-            _cache.Set($"ultima_simulacao_{planoId}", result, TimeSpan.FromMinutes(5));
+            // Atualiza o cache da última simulação escopado por usuário + plano
+            _cache.Set(GetUltimaSimulacaoCacheKey(usuarioId, planoId), result, TimeSpan.FromMinutes(5));
 
             return Ok(result);
         }

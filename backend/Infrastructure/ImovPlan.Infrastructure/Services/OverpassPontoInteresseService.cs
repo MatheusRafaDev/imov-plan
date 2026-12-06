@@ -33,12 +33,12 @@ namespace ImovPlan.Infrastructure.Services
             var query = BuildOverpassQuery(latitude, longitude, raioMetros, categoriasList);
             var content = new StringContent(query, Encoding.UTF8, "application/x-www-form-urlencoded");
 
-            var response = await _httpClient.PostAsync("https://overpass-api.de/api/interpreter", content, cancellationToken);
+            using var response = await _httpClient.PostAsync("https://overpass-api.de/api/interpreter", content, cancellationToken);
             
             if (!response.IsSuccessStatusCode)
             {
                 _logger.LogWarning("Falha ao buscar Overpass API: {Status}", response.StatusCode);
-                return Enumerable.Empty<PontoInteresse>();
+                throw new HttpRequestException($"Overpass API retornou status {(int)response.StatusCode}.");
             }
 
             OverpassResponse? overpassData = null;
@@ -49,8 +49,8 @@ namespace ImovPlan.Infrastructure.Services
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "Erro ao deserializar resposta da Overpass API. Retornando lista vazia.");
-                return Enumerable.Empty<PontoInteresse>();
+                _logger.LogError(ex, "Erro ao deserializar resposta da Overpass API.");
+                throw;
             }
 
             var resultados = new List<PontoInteresse>();
@@ -96,27 +96,31 @@ namespace ImovPlan.Infrastructure.Services
             sb.AppendLine("[out:json][timeout:25];");
             sb.AppendLine("(");
 
+            var radiusStr = radius.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            var latStr = lat.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            var lonStr = lon.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
             foreach (var cat in categorias)
             {
-                switch (cat.ToLower())
+                switch (cat.Trim().ToLowerInvariant())
                 {
                     case "mercado":
-                        sb.AppendLine($"  nwr[\"shop\"~\"supermarket|convenience\"](around:{radius},{lat.ToString(System.Globalization.CultureInfo.InvariantCulture)},{lon.ToString(System.Globalization.CultureInfo.InvariantCulture)});");
+                        sb.AppendLine($"  nwr[\"shop\"~\"supermarket|convenience\"](around:{radiusStr},{latStr},{lonStr});");
                         break;
                     case "farmacia":
-                        sb.AppendLine($"  nwr[\"amenity\"=\"pharmacy\"](around:{radius},{lat.ToString(System.Globalization.CultureInfo.InvariantCulture)},{lon.ToString(System.Globalization.CultureInfo.InvariantCulture)});");
+                        sb.AppendLine($"  nwr[\"amenity\"=\"pharmacy\"](around:{radiusStr},{latStr},{lonStr});");
                         break;
                     case "escola":
-                        sb.AppendLine($"  nwr[\"amenity\"~\"school|kindergarten|university\"](around:{radius},{lat.ToString(System.Globalization.CultureInfo.InvariantCulture)},{lon.ToString(System.Globalization.CultureInfo.InvariantCulture)});");
+                        sb.AppendLine($"  nwr[\"amenity\"~\"school|kindergarten|university\"](around:{radiusStr},{latStr},{lonStr});");
                         break;
                     case "padaria":
-                        sb.AppendLine($"  nwr[\"shop\"=\"bakery\"](around:{radius},{lat.ToString(System.Globalization.CultureInfo.InvariantCulture)},{lon.ToString(System.Globalization.CultureInfo.InvariantCulture)});");
+                        sb.AppendLine($"  nwr[\"shop\"=\"bakery\"](around:{radiusStr},{latStr},{lonStr});");
                         break;
                     case "parque":
-                        sb.AppendLine($"  nwr[\"leisure\"=\"park\"](around:{radius},{lat.ToString(System.Globalization.CultureInfo.InvariantCulture)},{lon.ToString(System.Globalization.CultureInfo.InvariantCulture)});");
+                        sb.AppendLine($"  nwr[\"leisure\"=\"park\"](around:{radiusStr},{latStr},{lonStr});");
                         break;
                     case "hospital":
-                        sb.AppendLine($"  nwr[\"amenity\"~\"hospital|clinic\"](around:{radius},{lat.ToString(System.Globalization.CultureInfo.InvariantCulture)},{lon.ToString(System.Globalization.CultureInfo.InvariantCulture)});");
+                        sb.AppendLine($"  nwr[\"amenity\"~\"hospital|clinic\"](around:{radiusStr},{latStr},{lonStr});");
                         break;
                 }
             }
@@ -128,7 +132,12 @@ namespace ImovPlan.Infrastructure.Services
 
         public static string? DeterminarCategoria(Dictionary<string, string>? tags, List<string> categoriasBuscadas)
         {
-            if (tags == null) return null;
+            if (tags == null || categoriasBuscadas == null) return null;
+
+            var categoriasNormalizadas = categoriasBuscadas
+                .Where(c => !string.IsNullOrWhiteSpace(c))
+                .Select(c => c.Trim().ToLowerInvariant())
+                .ToHashSet();
 
             bool HasValue(string key, params string[] values)
             {
@@ -137,17 +146,17 @@ namespace ImovPlan.Infrastructure.Services
                 return splitValues.Any(v => values.Contains(v.Trim()));
             }
 
-            if (categoriasBuscadas.Contains("mercado") && HasValue("shop", "supermarket", "convenience"))
+            if (categoriasNormalizadas.Contains("mercado") && HasValue("shop", "supermarket", "convenience"))
                 return "mercado";
-            if (categoriasBuscadas.Contains("farmacia") && HasValue("amenity", "pharmacy"))
+            if (categoriasNormalizadas.Contains("farmacia") && HasValue("amenity", "pharmacy"))
                 return "farmacia";
-            if (categoriasBuscadas.Contains("escola") && HasValue("amenity", "school", "kindergarten", "university"))
+            if (categoriasNormalizadas.Contains("escola") && HasValue("amenity", "school", "kindergarten", "university"))
                 return "escola";
-            if (categoriasBuscadas.Contains("padaria") && HasValue("shop", "bakery"))
+            if (categoriasNormalizadas.Contains("padaria") && HasValue("shop", "bakery"))
                 return "padaria";
-            if (categoriasBuscadas.Contains("parque") && HasValue("leisure", "park"))
+            if (categoriasNormalizadas.Contains("parque") && HasValue("leisure", "park"))
                 return "parque";
-            if (categoriasBuscadas.Contains("hospital") && HasValue("amenity", "hospital", "clinic"))
+            if (categoriasNormalizadas.Contains("hospital") && HasValue("amenity", "hospital", "clinic"))
                 return "hospital";
 
             return null;
@@ -164,6 +173,7 @@ namespace ImovPlan.Infrastructure.Services
             var a = Math.Sin(dp / 2) * Math.Sin(dp / 2) +
                     Math.Cos(p1) * Math.Cos(p2) *
                     Math.Sin(dl / 2) * Math.Sin(dl / 2);
+            a = Math.Min(1.0, Math.Max(0.0, a));
             var c = 2 * Math.Atan2(Math.Sqrt(a), Math.Sqrt(1 - a));
 
             return R * c;

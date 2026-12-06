@@ -87,19 +87,21 @@ export function extractSaldoAtual(result: BackendSimulacaoResult | null): number
         diaAporte: 5,
       }));
 
-  const aportesExtras: Array<{ data?: string; valor: number; origem?: string }> = [];
+  const aportesExtras: Array<{ data?: string; valor: number; origem?: string; tipo?: "aporte" | "retirada" }> = [];
   if (rowMesAtual.aportesExtras && rowMesAtual.aportesExtras > 0) {
     aportesExtras.push({
       data: `${hojeAno}-${String(hojeMes).padStart(2, "0")}-01`,
       valor: rowMesAtual.aportesExtras,
       origem: "Aporte Extra",
+      tipo: "aporte",
     });
   }
   if (rowMesAtual.retiradas && rowMesAtual.retiradas > 0) {
     aportesExtras.push({
       data: `${hojeAno}-${String(hojeMes).padStart(2, "0")}-01`,
-      valor: -rowMesAtual.retiradas,
+      valor: rowMesAtual.retiradas,
       origem: "Retirada",
+      tipo: "retirada",
     });
   }
 
@@ -111,12 +113,14 @@ export function extractSaldoAtual(result: BackendSimulacaoResult | null): number
     diaAporteRegular: 5,
     aportesParticipantes,
     aportesExtras,
-    taxaCdiAnual: Number(result.taxaCdiAnual || 10.5),
+    taxaCdiAnual: Number(result.taxaCdiAnual ?? 10.5),
     tipoInvestimento: "cdb_100",
+    mesSimulacao: rowMesAtual.mes,
+    percentualCdi: result.percentualCdi,
   });
 
   const diaCorrespondente = evolucaoMes.dias.find((d) => d.dia === diaHoje) || evolucaoMes.dias[evolucaoMes.dias.length - 1];
-  if (diaCorrespondente && diaCorrespondente.saldoFinal > 0) {
+  if (diaCorrespondente && diaCorrespondente.saldoFinal >= 0) {
     return diaCorrespondente.saldoFinal;
   }
 
@@ -196,9 +200,10 @@ export function extractChartData(
   let investidoAcumulado = result.valorJaGuardado;
 
   return result.detalhesMensais.map((row) => {
-    // mes 0 não tem aporte, é só saldo inicial
-    if (row.mes > 0) {
-      investidoAcumulado += row.aporteMensal + row.aportesExtras;
+    if (row.mes === 0) {
+      investidoAcumulado += (row.aportesExtras || 0) - (row.retiradas || 0);
+    } else {
+      investidoAcumulado += (row.aporteMensal || 0) + (row.aportesExtras || 0) - (row.retiradas || 0);
     }
 
     return {

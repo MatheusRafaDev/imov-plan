@@ -1,10 +1,29 @@
 "use client";
 
-import React, { createContext, useState, useContext, useEffect, ReactNode } from "react";
+import React, { createContext, useState, useContext, useEffect, useCallback, ReactNode } from "react";
 import { useRouter } from "next/navigation";
+import { useQueryClient } from "@tanstack/react-query";
 import api from "@/lib/api";
 import Cookies from "js-cookie";
 import { usePlanStore } from "@/store/usePlanStore";
+
+function getCookieExpiryDays(): number {
+  if (typeof navigator !== "undefined" && /mobi|android|iphone|ipad|ipod/i.test(navigator.userAgent)) {
+    return 30;
+  }
+  return 7;
+}
+
+function isSameUser(a: User | null, b: User | null): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  return (
+    a.id === b.id &&
+    a.email === b.email &&
+    a.name === b.name &&
+    a.dataNascimento === b.dataNascimento
+  );
+}
 
 type User = {
   id: string;
@@ -33,6 +52,7 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const router = useRouter();
+  const queryClient = useQueryClient();
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -44,9 +64,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   };
 
+  const setUserCookie = (userData: User) => {
+    Cookies.set("user", JSON.stringify(userData), { expires: getCookieExpiryDays(), path: "/" });
+  };
+
   const clearAllData = () => {
     setUser(null);
     resetPlan();
+    queryClient.clear();
     const allCookies = Cookies.get();
     const cookieKeysToRemove = ["user"];
     for (const cookieName in allCookies) {
@@ -92,12 +117,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           name: dbUser.name,
           dataNascimento: dbUser.dataNascimento,
         };
-        setUser(updatedUser);
-        Cookies.set("user", JSON.stringify(updatedUser), { expires: 7, path: "/" });
+        setUser((prev) => (isSameUser(prev, updatedUser) ? prev : updatedUser));
+        setUserCookie(updatedUser);
       } catch (err: any) {
         const status = err?.response?.status;
-        if (status === 401 || status === 403) {
-          // Token expirado ou inválido → desloga
+        if (status === 401 || status === 403 || status === 404) {
+          // Token expirado/inválido ou usuário inexistente → desloga
           clearAllData();
         }
         // Erros de rede (5xx, timeout) são não-fatais: mantém o usuário logado
@@ -113,8 +138,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     try {
       const response = await api.post("/auth/register", { email, password, name, dataNascimento });
       const { user: userData } = response.data;
+      queryClient.clear();
       setUser(userData);
-      Cookies.set("user", JSON.stringify(userData), { expires: 7, path: "/" });
+      setUserCookie(userData);
 
       dispatchAuthEvent();
       return { success: true };
@@ -133,8 +159,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     try {
       const response = await api.post("/auth/login", { email, password });
       const { user: userData } = response.data;
+      queryClient.clear();
       setUser(userData);
-      Cookies.set("user", JSON.stringify(userData), { expires: 7, path: "/" });
+      setUserCookie(userData);
       dispatchAuthEvent();
       return { success: true };
     } catch (err: any) {
@@ -152,8 +179,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     try {
       const response = await api.post("/auth/google", { token });
       const { user: userData } = response.data;
+      queryClient.clear();
       setUser(userData);
-      Cookies.set("user", JSON.stringify(userData), { expires: 7 });
+      setUserCookie(userData);
       
       dispatchAuthEvent();
       return { success: true };
@@ -248,14 +276,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return !!user;
   };
 
-  const updateUser = (data: Partial<User>) => {
+  const updateUser = useCallback((data: Partial<User>) => {
     setUser((prev) => {
       if (!prev) return prev;
-      const updated = { ...prev, ...data };
-      Cookies.set("user", JSON.stringify(updated), { expires: 7 });
-      return updated;
+      const next: User = { ...prev, ...data };
+      if (isSameUser(prev, next)) {
+        return prev;
+      }
+      Cookies.set("user", JSON.stringify(next), { expires: getCookieExpiryDays(), path: "/" });
+      return next;
     });
-  };
+  }, []);
 
   return (
     <AuthContext.Provider value={{ user, loading, error, register, login, loginWithGoogle, forgotPassword, validateResetToken, resetPassword, logout, deleteAccount, isAuthenticated, updateUser }}>

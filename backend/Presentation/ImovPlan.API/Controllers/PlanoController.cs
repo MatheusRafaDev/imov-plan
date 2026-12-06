@@ -2,6 +2,7 @@ using System;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.Extensions.Caching.Memory;
 using ImovPlan.API.Extensions;
 using ImovPlan.Application.DTOs;
 using ImovPlan.Application.Services.Interfaces;
@@ -14,11 +15,13 @@ namespace ImovPlan.API.Controllers
     public class PlanoController : ControllerBase
     {
         private readonly IPlanoService _planoService;
+        private readonly IMemoryCache _cache;
         private readonly ILogger<PlanoController> _logger;
 
-        public PlanoController(IPlanoService planoService, ILogger<PlanoController> logger)
+        public PlanoController(IPlanoService planoService, IMemoryCache cache, ILogger<PlanoController> logger)
         {
             _planoService = planoService;
+            _cache = cache;
             _logger = logger;
         }
 
@@ -108,6 +111,7 @@ namespace ImovPlan.API.Controllers
             if (!success)
                 return NotFound(new { message = "Plano não encontrado ou não autorizado." });
 
+            _cache.Remove(SimulacaoController.GetUltimaSimulacaoCacheKey(usuarioIdClaim, id));
             return Ok();
         }
 
@@ -129,13 +133,13 @@ namespace ImovPlan.API.Controllers
         }
 
         [HttpPost("{id}/link-user")]
-        public async Task<IActionResult> LinkUser(string id, [FromQuery] string usuarioId)
+        public async Task<IActionResult> LinkUser(string id, [FromQuery] string usuarioId, [FromQuery] string? sessionId = null)
         {
             var usuarioIdClaim = User.GetUsuarioId();
             if (string.IsNullOrEmpty(usuarioIdClaim) || !usuarioIdClaim.Equals(usuarioId, StringComparison.OrdinalIgnoreCase))
                 return Unauthorized(new { message = "Autenticação é obrigatória." });
 
-            var success = await _planoService.LinkPlanoToUserAsync(id, usuarioId);
+            var success = await _planoService.LinkPlanoToUserAsync(id, usuarioId, sessionId);
             if (!success)
                 return NotFound(new { message = "Plano não encontrado ou pertence a outro usuário." });
 
@@ -172,12 +176,13 @@ namespace ImovPlan.API.Controllers
                 if (!updated)
                     return NotFound(new { message = "Plano não encontrado ou não autorizado." });
 
+                _cache.Remove(SimulacaoController.GetUltimaSimulacaoCacheKey(usuarioIdClaim, id));
                 return NoContent();
             }
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Erro inesperado ao atualizar rascunho do plano {PlanoId}", id);
-                return StatusCode(500, new { message = "Erro ao atualizar rascunho.", detail = ex.Message });
+                return StatusCode(500, new { message = "Erro ao atualizar rascunho." });
             }
         }
 
@@ -192,6 +197,7 @@ namespace ImovPlan.API.Controllers
             if (!success)
                 return NotFound("Plano não encontrado ou não autorizado.");
 
+            _cache.Remove(SimulacaoController.GetUltimaSimulacaoCacheKey(usuarioIdClaim, id));
             return Ok();
         }
     }

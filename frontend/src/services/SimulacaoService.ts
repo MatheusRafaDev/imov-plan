@@ -60,6 +60,7 @@ export interface SimulacaoRequestPayload {
   valorImovel?: number;
   percentualEntrada?: number;
   percentualCustosExtras?: number;
+  tipoInvestimento?: string;
   prazoMaxMeses?: number;
   dataInicio?: string;
   aportesMensais: { pessoaId: string; pessoaNome?: string; valor: number; valorAtual?: number; dataValorAtual?: string }[];

@@ -1,11 +1,17 @@
 using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.Extensions.Configuration;
 using ImovPlan.API.Extensions;
+using ImovPlan.Application.DTOs;
 using ImovPlan.Domain.Entities;
 using ImovPlan.Domain.Interfaces;
 using ImovPlan.Application.Services.Interfaces;
@@ -19,11 +25,16 @@ namespace ImovPlan.API.Controllers
     {
         private readonly IUsuarioRepository _usuarioRepository;
         private readonly IPlanoService _planoService;
+        private readonly IConfiguration _configuration;
 
-        public UsuarioController(IUsuarioRepository usuarioRepository, IPlanoService planoService)
+        public UsuarioController(
+            IUsuarioRepository usuarioRepository,
+            IPlanoService planoService,
+            IConfiguration configuration)
         {
             _usuarioRepository = usuarioRepository;
             _planoService = planoService;
+            _configuration = configuration;
         }
 
         [HttpGet("{id}")]
@@ -66,22 +77,33 @@ namespace ImovPlan.API.Controllers
                 existing.Nome = request.Name.Trim();
             }
 
-            if (request.DataNascimento == null)
+            if (request.DataNascimento != null)
             {
-                existing.DataNascimento = null;
-            }
-            else if (DateTime.TryParseExact(
-                request.DataNascimento,
-                "yyyy-MM-dd",
-                System.Globalization.CultureInfo.InvariantCulture,
-                System.Globalization.DateTimeStyles.None,
-                out var parsed))
-            {
-                existing.DataNascimento = parsed;
-            }
-            else
-            {
-                return BadRequest(new { message = "Data de nascimento inválida." });
+                if (string.IsNullOrWhiteSpace(request.DataNascimento))
+                {
+                    existing.DataNascimento = null;
+                }
+                else if (DateTime.TryParseExact(
+                    request.DataNascimento,
+                    "yyyy-MM-dd",
+                    CultureInfo.InvariantCulture,
+                    DateTimeStyles.None,
+                    out var parsed))
+                {
+                    existing.DataNascimento = parsed;
+                }
+                else if (DateTime.TryParse(
+                    request.DataNascimento,
+                    CultureInfo.InvariantCulture,
+                    DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal,
+                    out var parsedIso))
+                {
+                    existing.DataNascimento = parsedIso.Date;
+                }
+                else
+                {
+                    return BadRequest(new { message = "Data de nascimento inválida." });
+                }
             }
 
             await _usuarioRepository.UpdateAsync(id, existing);
@@ -135,6 +157,16 @@ namespace ImovPlan.API.Controllers
 
             await _planoService.DeleteAllUserDataAsync(id);
             await _usuarioRepository.DeleteAsync(id);
+
+            var configuredSecure = _configuration.GetValue<bool?>("Auth:CookieSecure");
+            Response.Cookies.Delete("token", new CookieOptions
+            {
+                HttpOnly = true,
+                Secure = configuredSecure ?? Request.IsHttps,
+                SameSite = SameSiteMode.Lax,
+                Path = "/"
+            });
+
             return NoContent();
         }
 
@@ -149,7 +181,25 @@ namespace ImovPlan.API.Controllers
             if (user == null)
                 return NotFound(new { message = "Usuário não encontrado." });
 
-            var plano = await _planoService.GetDraftByUsuarioIdAsync(usuarioId);
+            var resumos = await _planoService.GetTodosResumosByUsuarioIdAsync(usuarioId);
+            var planejamentos = new List<PlanoDraftDto>();
+            foreach (var resumo in resumos)
+            {
+                var draft = await _planoService.GetDraftAsync(resumo.Id, usuarioId);
+                if (draft != null)
+                {
+                    planejamentos.Add(draft);
+                }
+            }
+
+            if (planejamentos.Count == 0)
+            {
+                var planoUnico = await _planoService.GetDraftByUsuarioIdAsync(usuarioId);
+                if (planoUnico != null)
+                {
+                    planejamentos.Add(planoUnico);
+                }
+            }
 
             var exportData = new
             {
@@ -163,7 +213,8 @@ namespace ImovPlan.API.Controllers
                     user.Role,
                     user.CreatedAt
                 },
-                Planejamento = plano
+                Planejamento = planejamentos.FirstOrDefault(),
+                Planejamentos = planejamentos
             };
 
             var json = System.Text.Json.JsonSerializer.Serialize(exportData, new System.Text.Json.JsonSerializerOptions { WriteIndented = true });
