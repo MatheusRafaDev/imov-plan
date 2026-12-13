@@ -2,9 +2,35 @@ using FluentValidation;
 using ImovPlan.API.Controllers;
 using System;
 using System.Globalization;
+using System.Text;
 
 namespace ImovPlan.API.Validators
 {
+    internal static class PasswordValidationRules
+    {
+        public static IRuleBuilderOptions<T, string> ApplyPasswordLengthRules<T>(
+            this IRuleBuilder<T, string> ruleBuilder,
+            string requiredMessage)
+        {
+            return ruleBuilder
+                .NotEmpty().WithMessage(requiredMessage)
+                .MaximumLength(72).WithMessage("A senha deve ter no máximo 72 caracteres.")
+                .Must(password => Encoding.UTF8.GetByteCount(password ?? string.Empty) <= 72)
+                .WithMessage("A senha deve ter no máximo 72 bytes.");
+        }
+
+        public static IRuleBuilderOptions<T, string> ApplyPasswordRules<T>(
+            this IRuleBuilder<T, string> ruleBuilder,
+            string requiredMessage)
+        {
+            return ruleBuilder
+                .ApplyPasswordLengthRules(requiredMessage)
+                .MinimumLength(8).WithMessage("A senha deve ter pelo menos 8 caracteres.")
+                .Matches(@"[a-zA-ZÀ-ÿ]").WithMessage("A senha deve conter pelo menos uma letra.")
+                .Matches(@"[0-9]").WithMessage("A senha deve conter pelo menos um número.");
+        }
+    }
+
     internal static class BirthDateValidationHelper
     {
         public static bool TryParseBirthDate(string? date, out DateTime parsed)
@@ -57,13 +83,12 @@ namespace ImovPlan.API.Validators
     {
         public RegisterRequestValidator()
         {
-            RuleFor(x => x.Email).NotEmpty().WithMessage("Email é obrigatório.").EmailAddress().WithMessage("Formato de email inválido.");
-            RuleFor(x => x.Password)
-                .NotEmpty().WithMessage("Senha é obrigatória.")
-                .MinimumLength(8).WithMessage("A senha deve ter pelo menos 8 caracteres.")
-                .Matches(@"[a-zA-ZÀ-ÿ]").WithMessage("A senha deve conter pelo menos uma letra.")
-                .Matches(@"[0-9]").WithMessage("A senha deve conter pelo menos um número.");
-            RuleFor(x => x.Name).NotEmpty().WithMessage("Nome é obrigatório.");
+            RuleFor(x => x.Email).NotEmpty().WithMessage("Email é obrigatório.")
+                .EmailAddress().WithMessage("Formato de email inválido.")
+                .MaximumLength(254).WithMessage("O email deve ter no máximo 254 caracteres.");
+            RuleFor(x => x.Password).ApplyPasswordRules("Senha é obrigatória.");
+            RuleFor(x => x.Name).NotEmpty().WithMessage("Nome é obrigatório.")
+                .MaximumLength(100).WithMessage("O nome deve ter no máximo 100 caracteres.");
             RuleFor(x => x.DataNascimento).NotEmpty().WithMessage("A data de nascimento é obrigatória.");
             
             When(x => !string.IsNullOrWhiteSpace(x.DataNascimento), () => {
@@ -80,8 +105,9 @@ namespace ImovPlan.API.Validators
     {
         public LoginRequestValidator()
         {
-            RuleFor(x => x.Email).NotEmpty().WithMessage("Email é obrigatório.");
-            RuleFor(x => x.Password).NotEmpty().WithMessage("Senha é obrigatória.");
+            RuleFor(x => x.Email).NotEmpty().WithMessage("Email é obrigatório.")
+                .MaximumLength(254).WithMessage("O email deve ter no máximo 254 caracteres.");
+            RuleFor(x => x.Password).ApplyPasswordLengthRules("Senha é obrigatória.");
         }
     }
 
@@ -89,7 +115,9 @@ namespace ImovPlan.API.Validators
     {
         public ForgotPasswordRequestValidator()
         {
-            RuleFor(x => x.Email).NotEmpty().WithMessage("Email é obrigatório.").EmailAddress().WithMessage("Formato de email inválido.");
+            RuleFor(x => x.Email).NotEmpty().WithMessage("Email é obrigatório.")
+                .EmailAddress().WithMessage("Formato de email inválido.")
+                .MaximumLength(254).WithMessage("O email deve ter no máximo 254 caracteres.");
         }
     }
 
@@ -97,12 +125,27 @@ namespace ImovPlan.API.Validators
     {
         public ResetPasswordRequestValidator()
         {
-            RuleFor(x => x.Token).NotEmpty().WithMessage("Token é obrigatório.");
-            RuleFor(x => x.NewPassword)
-                .NotEmpty().WithMessage("Nova senha é obrigatória.")
-                .MinimumLength(8).WithMessage("A senha deve ter pelo menos 8 caracteres.")
-                .Matches(@"[a-zA-ZÀ-ÿ]").WithMessage("A senha deve conter pelo menos uma letra.")
-                .Matches(@"[0-9]").WithMessage("A senha deve conter pelo menos um número.");
+            RuleFor(x => x.Token).NotEmpty().WithMessage("Token é obrigatório.")
+                .MaximumLength(512).WithMessage("O token deve ter no máximo 512 caracteres.");
+            RuleFor(x => x.NewPassword).ApplyPasswordRules("Nova senha é obrigatória.");
+        }
+    }
+
+    public class ChangePasswordRequestValidator : AbstractValidator<ChangePasswordRequest>
+    {
+        public ChangePasswordRequestValidator()
+        {
+            RuleFor(x => x.SenhaAtual).ApplyPasswordLengthRules("A senha atual é obrigatória.");
+            RuleFor(x => x.NovaSenha).ApplyPasswordRules("A nova senha é obrigatória.");
+        }
+    }
+
+    public class GoogleAuthRequestValidator : AbstractValidator<GoogleAuthRequest>
+    {
+        public GoogleAuthRequestValidator()
+        {
+            RuleFor(x => x.Token).NotEmpty().WithMessage("Token é obrigatório.")
+                .MaximumLength(4096).WithMessage("O token deve ter no máximo 4096 caracteres.");
         }
     }
 
@@ -157,6 +200,9 @@ namespace ImovPlan.API.Validators
     {
         public UpdateUsuarioRequestValidator()
         {
+            RuleFor(x => x.Name)
+                .MaximumLength(100).WithMessage("O nome deve ter no máximo 100 caracteres.")
+                .When(x => x.Name != null);
             When(x => !string.IsNullOrWhiteSpace(x.DataNascimento), () => {
                 RuleFor(x => x.DataNascimento)
                     .Must(d => BirthDateValidationHelper.TryParseBirthDate(d, out _)).WithMessage("Formato de data de nascimento inválido.")

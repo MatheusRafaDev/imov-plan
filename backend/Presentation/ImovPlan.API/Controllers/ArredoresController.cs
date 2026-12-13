@@ -6,6 +6,7 @@ using ImovPlan.Domain.Entities;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.RateLimiting;
 using System.Linq;
+using System;
 
 namespace ImovPlan.API.Controllers
 {
@@ -14,6 +15,16 @@ namespace ImovPlan.API.Controllers
     [Authorize]
     public class ArredoresController : ControllerBase
     {
+        private static readonly HashSet<string> CategoriasPermitidas = new(StringComparer.OrdinalIgnoreCase)
+        {
+            "mercado",
+            "farmacia",
+            "escola",
+            "padaria",
+            "parque",
+            "hospital"
+        };
+
         private readonly IPontoInteresseService _pontoInteresseService;
 
         public ArredoresController(IPontoInteresseService pontoInteresseService)
@@ -48,7 +59,13 @@ namespace ImovPlan.API.Controllers
                 return BadRequest("O raio deve estar entre 1 e 50000 metros.");
             }
 
+            if ((categorias ?? string.Empty).Length > 200)
+                return BadRequest("Categorias deve ter no máximo 200 caracteres.");
+
             var cats = (categorias ?? string.Empty).Split(',', System.StringSplitOptions.RemoveEmptyEntries | System.StringSplitOptions.TrimEntries);
+            if (cats.Length == 0 || cats.Any(c => !CategoriasPermitidas.Contains(c)))
+                return BadRequest("Categorias inválidas. Use mercado, farmacia, escola, padaria, parque ou hospital.");
+
             var resultados = await _pontoInteresseService.BuscarPontosInteresseAsync(lat.Value, lng.Value, raio, cats);
 
             return Ok(resultados);

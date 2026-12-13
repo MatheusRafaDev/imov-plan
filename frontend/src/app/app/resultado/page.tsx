@@ -1,7 +1,6 @@
 "use client";
 
 import { useRef, useEffect } from "react";
-import React from "react";
 import { usePlanLogic } from "@/hooks/usePlanLogic";
 import { Card } from "@/components/ui/card";
 import { useRouter, usePathname } from "next/navigation";

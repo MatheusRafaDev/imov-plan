@@ -394,7 +394,7 @@ export function calcularEvolucaoDiariaDoMes(params: {
   const pids = (params.aportesParticipantes || []).map((ap, idx) => ap.pessoaId || `p-${idx}`);
   if (params.aportesParticipantes && params.aportesParticipantes.length > 0) {
     const totalPessoas = params.aportesParticipantes.length;
-    params.aportesParticipantes.forEach((ap, idx) => {
+    params.aportesParticipantes.forEach((_ap, idx) => {
       const pid = pids[idx];
       if (params.saldosIniciaisPorPessoa && params.saldosIniciaisPorPessoa[pid] !== undefined) {
         saldosPessoasAtual[pid] = Number(params.saldosIniciaisPorPessoa[pid]) || 0;

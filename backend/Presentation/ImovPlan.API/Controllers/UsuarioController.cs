@@ -4,7 +4,6 @@ using System.Globalization;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
-using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -128,9 +127,6 @@ namespace ImovPlan.API.Controllers
             if (string.IsNullOrWhiteSpace(request.SenhaAtual) || string.IsNullOrWhiteSpace(request.NovaSenha))
                 return BadRequest(new { message = "Informe a senha atual e a nova senha." });
 
-            if (!IsPasswordStrong(request.NovaSenha))
-                return BadRequest(new { message = "A senha deve ter pelo menos 8 caracteres, incluindo letras e números." });
-
             var existing = await _usuarioRepository.GetByIdAsync(id);
             if (existing == null)
                 return NotFound(new { message = "Usuário não encontrado." });
@@ -234,13 +230,6 @@ namespace ImovPlan.API.Controllers
             return string.Equals(passwordHash, legacyHash, StringComparison.Ordinal);
         }
 
-        private static bool IsPasswordStrong(string password)
-        {
-            if (password.Length < 8)
-                return false;
-
-            return Regex.IsMatch(password, @"[a-zA-Z\u00C0-\u00FF]") && Regex.IsMatch(password, @"[0-9]");
-        }
     }
 
 

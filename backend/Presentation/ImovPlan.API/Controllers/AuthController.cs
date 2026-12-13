@@ -2,7 +2,6 @@ using System;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
-using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
@@ -324,10 +323,6 @@ namespace ImovPlan.API.Controllers
             if (user.ResetPasswordExpiry == null || user.ResetPasswordExpiry < DateTime.UtcNow)
                 return BadRequest(new { message = "Este link expirou. Solicite um novo link de recuperacao." });
 
-            // Validacao de forca da senha (backup alem do FluentValidation)
-            if (!IsPasswordStrong(request.NewPassword))
-                return BadRequest(new { message = "A senha deve ter pelo menos 8 caracteres, incluindo letras e numeros." });
-
             // Atualizar hash da senha com BCrypt
             user.PasswordHash = HashPassword(request.NewPassword);
 
@@ -409,16 +404,6 @@ namespace ImovPlan.API.Controllers
             return Convert.ToBase64String(sha256.ComputeHash(bytes));
         }
 
-        /// <summary>
-        /// Valida se a senha tem pelo menos 8 caracteres, 1 letra e 1 numero.
-        /// </summary>
-        private static bool IsPasswordStrong(string password)
-        {
-            if (string.IsNullOrWhiteSpace(password) || password.Length < 8) return false;
-            var hasLetter = Regex.IsMatch(password, @"[a-zA-Z\u00C0-\u00FF]");
-            var hasDigit = Regex.IsMatch(password, @"[0-9]");
-            return hasLetter && hasDigit;
-        }
     }
 
     public class RegisterRequest

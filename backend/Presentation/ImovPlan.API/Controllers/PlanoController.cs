@@ -124,6 +124,8 @@ namespace ImovPlan.API.Controllers
 
             if (string.IsNullOrWhiteSpace(nome))
                 return BadRequest(new { message = "O nome do plano é obrigatório." });
+            if (nome.Trim().Length > 120)
+                return BadRequest(new { message = "O nome do plano deve ter no máximo 120 caracteres." });
 
             var success = await _planoService.RenomearPlanoAsync(id, nome, usuarioIdClaim);
             if (!success)

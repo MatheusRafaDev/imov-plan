@@ -1,6 +1,5 @@
 "use client";
 
-import React from "react";
 import { SimulacaoSummary } from "@/types/simulacao";
 import { Card } from "@/components/ui/card";
 import { Wallet } from "lucide-react";

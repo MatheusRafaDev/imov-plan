@@ -92,7 +92,7 @@ export function useRenomearPlano() {
 
       return { previousPlanos, usuarioId };
     },
-    onError: (err, variables, context) => {
+    onError: (_err, _variables, context) => {
       if (context?.previousPlanos) {
         queryClient.setQueryData(['planos', context.usuarioId], context.previousPlanos);
       }

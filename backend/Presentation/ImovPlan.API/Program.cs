@@ -280,7 +280,6 @@ builder.Services.AddHttpClient<IFinancialRatesProvider, ImovPlan.Infrastructure.
 builder.Services.AddHttpClient<ILocationProvider, ImovPlan.Infrastructure.Services.BrasilApiLocationProvider>();
 
 // Background Services
-builder.Services.AddHostedService<ImovPlan.API.Services.LembretePlanejamentoService>();
 builder.Services.AddHostedService<ImovPlan.API.Services.MongoDbIndexInitializer>();
 
 var app = builder.Build();

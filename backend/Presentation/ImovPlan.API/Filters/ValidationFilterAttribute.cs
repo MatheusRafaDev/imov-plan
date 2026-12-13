@@ -34,11 +34,18 @@ namespace ImovPlan.API.Filters
 
                         if (!validationResult.IsValid)
                         {
-                            var errors = validationResult.Errors.Select(e => e.ErrorMessage).ToList();
+                            var errors = validationResult.Errors
+                                .GroupBy(e => e.PropertyName)
+                                .ToDictionary(
+                                    group => group.Key,
+                                    group => group.Select(e => e.ErrorMessage).ToArray());
 
                             // Log detailed validation errors
                             var logger = context.HttpContext.RequestServices.GetService<Microsoft.Extensions.Logging.ILogger<ValidationFilterAttribute>>();
-                            logger?.LogWarning("Validation failed for {Type}: {Errors}", argumentType.Name, string.Join(", ", errors));
+                            logger?.LogWarning(
+                                "Validation failed for {Type}: {Errors}",
+                                argumentType.Name,
+                                string.Join(", ", errors.SelectMany(pair => pair.Value)));
 
                             context.Result = new BadRequestObjectResult(new
                             {

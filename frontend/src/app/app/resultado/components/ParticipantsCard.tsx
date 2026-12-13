@@ -1,6 +1,5 @@
 "use client";
 
-import React from "react";
 import { ParticipanteSummary } from "@/types/simulacao";
 import { Card } from "@/components/ui/card";
 import { Currency } from "@/components/ui/Currency";

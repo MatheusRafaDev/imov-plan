@@ -37,7 +37,7 @@ export const AppShell = ({ children }: { children: ReactNode }) => {
   const homeHref = nav[0]?.to ?? "/app/imovel";
   const isStep1Filled = !!(objetivo && objetivo.valorImovel && objetivo.valorImovel > 0);
 
-  const handleNavClick = (e: React.MouseEvent<HTMLAnchorElement>, targetPath: string) => {
+  const handleNavClick = (targetPath: string) => {
     if (targetPath === "/app/planejamento" || targetPath === "/app/resultado") {
       // Não damos preventDefault para a navegação ser instantânea.
       // Dispara o salvamento e recálculo em background.
@@ -81,7 +81,7 @@ export const AppShell = ({ children }: { children: ReactNode }) => {
                   ) : (
                     <Link
                       href={n.to}
-                      onClick={(e) => handleNavClick(e, n.to)}
+                      onClick={() => handleNavClick(n.to)}
                       className={`flex items-center gap-2 px-3 py-1.5 rounded-full text-sm font-medium transition-all ${
                         isActive 
                           ? "bg-white dark:bg-card text-foreground shadow-xs ring-1 ring-border/70" 
@@ -191,7 +191,7 @@ export const AppShell = ({ children }: { children: ReactNode }) => {
               <Link
                 key={n.to}
                 href={n.to}
-                onClick={(e) => handleNavClick(e, n.to)}
+                onClick={() => handleNavClick(n.to)}
                 className={`relative flex-1 min-w-0 py-3 grid place-items-center text-xs gap-1 transition-colors active:scale-95 ${
                   active ? "text-accent" : "text-muted-foreground hover:text-foreground"
                 }`}
