@@ -5,6 +5,9 @@ const isDev = process.env.NODE_ENV === "development";
 const nextConfig: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
+  experimental: {
+    agentUpgrade: "security",
+  },
   async headers() {
     const headersList: { key: string; value: string }[] = [
       { key: "X-Content-Type-Options", value: "nosniff" },
