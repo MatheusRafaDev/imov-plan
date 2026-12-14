@@ -159,8 +159,65 @@ export function rendimentoEstimadoDiario(valor: number, taxaCdiAnual: number, ti
   return valor * taxaDiariaEfetivaPorTipoInvestimento(taxaCdiAnual, tipo);
 }
 
+function calcularDataPascoa(ano: number): Date {
+  const a = ano % 19;
+  const b = Math.floor(ano / 100);
+  const c = ano % 100;
+  const d = Math.floor(b / 4);
+  const e = b % 4;
+  const f = Math.floor((b + 8) / 25);
+  const g = Math.floor((b - f + 1) / 3);
+  const h = (19 * a + b - d - g + 15) % 30;
+  const i = Math.floor(c / 4);
+  const k = c % 4;
+  const l = (32 + 2 * e + 2 * i - h - k) % 7;
+  const m = Math.floor((a + 11 * h + 22 * l) / 451);
+  const mes = Math.floor((h + l - 7 * m + 114) / 31);
+  const dia = ((h + l - 7 * m + 114) % 31) + 1;
+  return new Date(Date.UTC(ano, mes - 1, dia));
+}
+
+function isFeriadoNacional(data: Date): boolean {
+  const ano = data.getUTCFullYear();
+  const mes = data.getUTCMonth();
+  const dia = data.getUTCDate();
+  const mesDia = `${String(mes + 1).padStart(2, "0")}-${String(dia).padStart(2, "0")}`;
+
+  const feriadosFixos = new Set([
+    "01-01",
+    "04-21",
+    "05-01",
+    "09-07",
+    "10-12",
+    "11-02",
+    "11-15",
+    "12-25",
+  ]);
+  if (ano >= 2024) feriadosFixos.add("11-20");
+  if (feriadosFixos.has(mesDia)) return true;
+
+  const pascoa = calcularDataPascoa(ano);
+  const diaMillis = 24 * 60 * 60 * 1000;
+  const carnavalSegunda = pascoa.getTime() - 48 * diaMillis;
+  const carnavalTerca = pascoa.getTime() - 47 * diaMillis;
+  const sextaSanta = pascoa.getTime() - 2 * diaMillis;
+  const corpusChristi = pascoa.getTime() + 60 * diaMillis;
+  const timestamp = Date.UTC(ano, mes, dia);
+
+  return [carnavalSegunda, carnavalTerca, sextaSanta, corpusChristi].includes(timestamp);
+}
+
 /**
- * Conta a quantidade de dias úteis (segunda a sexta-feira) entre duas datas.
+ * Considera como dia útil financeiro apenas dias de semana que não são feriados
+ * nacionais ou bancários. Feriados estaduais e municipais dependem da localização.
+ */
+export function isDiaUtilFinanceiro(data: Date): boolean {
+  const diaSemana = data.getUTCDay();
+  return diaSemana >= 1 && diaSemana <= 5 && !isFeriadoNacional(data);
+}
+
+/**
+ * Conta a quantidade de dias úteis financeiros entre duas datas.
  */
 export function contarDiasUteis(dataInicio: Date | string, dataFim: Date | string): number {
   const d1 = typeof dataInicio === "string" ? new Date(dataInicio.includes("T") ? dataInicio : `${dataInicio}T12:00:00`) : new Date(dataInicio);
@@ -176,8 +233,7 @@ export function contarDiasUteis(dataInicio: Date | string, dataFim: Date | strin
 
   while (cur < end) {
     cur.setDate(cur.getDate() + 1);
-    const day = cur.getDay();
-    if (day !== 0 && day !== 6) {
+    if (isDiaUtilFinanceiro(cur)) {
       count++;
     }
   }
@@ -410,7 +466,7 @@ export function calcularEvolucaoDiariaDoMes(params: {
     const dataDia = new Date(Date.UTC(ano, mesIndex, dia, 12, 0, 0));
     const diaSemanaIdx = dataDia.getUTCDay();
     const diaSemana = diasSemanaNomes[diaSemanaIdx];
-    const isDiaUtil = diaSemanaIdx >= 1 && diaSemanaIdx <= 5;
+    const isDiaUtil = isDiaUtilFinanceiro(dataDia);
     if (isDiaUtil) diasUteisTotais++;
 
     const diaIso = `${ano}-${String(mesNum).padStart(2, "0")}-${String(dia).padStart(2, "0")}`;

@@ -209,6 +209,15 @@ describe('finance.ts unit tests', () => {
     expect(contarDiasUteis('2026-10-16', '2026-10-16')).toBe(0);
   });
 
+  test('contarDiasUteis exclui feriados nacionais e bancários móveis', () => {
+    // Nossa Senhora Aparecida (12/10) é feriado nacional.
+    expect(contarDiasUteis('2026-10-11', '2026-10-13')).toBe(1);
+    // Sexta-feira Santa (03/04) é feriado; 06/04 e 07/04 são úteis.
+    expect(contarDiasUteis('2026-04-02', '2026-04-07')).toBe(2);
+    // Carnaval segunda e terça são feriados bancários.
+    expect(contarDiasUteis('2026-02-13', '2026-02-18')).toBe(1);
+  });
+
   test('calcularSaldoCompostoDiario e gerarMarcosEvolucaoDiaria', () => {
     // 25.000 a 10.5% CDI por 30 dias úteis
     const res = calcularSaldoCompostoDiario(25000, 30, 10.5, 'cdb_100');
@@ -265,6 +274,21 @@ describe('finance.ts unit tests', () => {
     // Fins de semana têm rendimento 0
     const fimDeSemana = res.dias.find(d => !d.isDiaUtil)!;
     expect(fimDeSemana.rendimentoDoDia).toBe(0);
+  });
+
+  test('calcularEvolucaoDiariaDoMes não rende em feriados', () => {
+    const res = calcularEvolucaoDiariaDoMes({
+      dataReferencia: '2026-04-01',
+      saldoInicialMes: 25000,
+      aporteRegular: 0,
+      taxaCdiAnual: 10.5,
+      tipoInvestimento: 'cdb_100',
+    });
+
+    const sextaSanta = res.dias.find(d => d.dia === 3)!;
+    expect(sextaSanta.isDiaUtil).toBe(false);
+    expect(sextaSanta.rendimentoDoDia).toBe(0);
+    expect(res.diasUteisTotais).toBe(20);
   });
 
   test('calcularEvolucaoDiariaDoMes calcula saldo acumulado até o dia 16 com precisão', () => {
