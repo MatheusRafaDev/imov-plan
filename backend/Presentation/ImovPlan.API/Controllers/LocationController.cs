@@ -50,14 +50,21 @@ namespace ImovPlan.API.Controllers
             if (q.Length > 200) return BadRequest("Query deve ter no máximo 200 caracteres.");
 
             var httpClient = _httpClientFactory.CreateClient("Nominatim");
+            try
+            {
+                var url = $"https://nominatim.openstreetmap.org/search?format=json&q={System.Uri.EscapeDataString(q)}&addressdetails=1&limit=5";
+                using var cts = new System.Threading.CancellationTokenSource(System.TimeSpan.FromSeconds(8));
+                var response = await httpClient.GetAsync(url, cts.Token);
+                if (!response.IsSuccessStatusCode)
+                    return StatusCode(503, new { message = "Busca geográfica temporariamente indisponível." });
 
-            var url = $"https://nominatim.openstreetmap.org/search?format=json&q={System.Uri.EscapeDataString(q)}&addressdetails=1&limit=5";
-            var response = await httpClient.GetAsync(url);
-            
-            if (!response.IsSuccessStatusCode) return StatusCode((int)response.StatusCode, "Erro ao buscar no Nominatim");
-            
-            var content = await response.Content.ReadAsStringAsync();
-            return Content(content, "application/json");
+                var content = await response.Content.ReadAsStringAsync(cts.Token);
+                return Content(content, "application/json");
+            }
+            catch (System.Exception)
+            {
+                return StatusCode(503, new { message = "Busca geográfica temporariamente indisponível." });
+            }
         }
 
         [HttpGet("reverse")]
@@ -71,14 +78,21 @@ namespace ImovPlan.API.Controllers
                 return BadRequest("Longitude inválida. Deve estar entre -180 e 180.");
 
             var httpClient = _httpClientFactory.CreateClient("Nominatim");
+            try
+            {
+                var url = $"https://nominatim.openstreetmap.org/reverse?format=json&lat={lat.ToString(System.Globalization.CultureInfo.InvariantCulture)}&lon={lon.ToString(System.Globalization.CultureInfo.InvariantCulture)}";
+                using var cts = new System.Threading.CancellationTokenSource(System.TimeSpan.FromSeconds(8));
+                var response = await httpClient.GetAsync(url, cts.Token);
+                if (!response.IsSuccessStatusCode)
+                    return StatusCode(503, new { message = "Busca geográfica temporariamente indisponível." });
 
-            var url = $"https://nominatim.openstreetmap.org/reverse?format=json&lat={lat.ToString(System.Globalization.CultureInfo.InvariantCulture)}&lon={lon.ToString(System.Globalization.CultureInfo.InvariantCulture)}";
-            var response = await httpClient.GetAsync(url);
-            
-            if (!response.IsSuccessStatusCode) return StatusCode((int)response.StatusCode, "Erro ao buscar no Nominatim");
-            
-            var content = await response.Content.ReadAsStringAsync();
-            return Content(content, "application/json");
+                var content = await response.Content.ReadAsStringAsync(cts.Token);
+                return Content(content, "application/json");
+            }
+            catch (System.Exception)
+            {
+                return StatusCode(503, new { message = "Busca geográfica temporariamente indisponível." });
+            }
         }
     }
 }

@@ -9,6 +9,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging;
 using ImovPlan.API.Extensions;
 using ImovPlan.Application.DTOs;
 using ImovPlan.Domain.Entities;
@@ -25,15 +26,21 @@ namespace ImovPlan.API.Controllers
         private readonly IUsuarioRepository _usuarioRepository;
         private readonly IPlanoService _planoService;
         private readonly IConfiguration _configuration;
+        private readonly IAuditEventRepository _auditEventRepository;
+        private readonly ILogger<UsuarioController> _logger;
 
         public UsuarioController(
             IUsuarioRepository usuarioRepository,
             IPlanoService planoService,
-            IConfiguration configuration)
+            IConfiguration configuration,
+            IAuditEventRepository auditEventRepository,
+            ILogger<UsuarioController> logger)
         {
             _usuarioRepository = usuarioRepository;
             _planoService = planoService;
             _configuration = configuration;
+            _auditEventRepository = auditEventRepository;
+            _logger = logger;
         }
 
         [HttpGet("{id}")]
@@ -136,6 +143,7 @@ namespace ImovPlan.API.Controllers
 
             existing.PasswordHash = BCrypt.Net.BCrypt.HashPassword(request.NovaSenha, workFactor: 12);
             await _usuarioRepository.UpdateAsync(id, existing);
+            await RecordAuditAsync("password.change", id, existing.Email, true, "Senha alterada pelo usuario autenticado.");
 
             return NoContent();
         }
@@ -153,6 +161,7 @@ namespace ImovPlan.API.Controllers
 
             await _planoService.DeleteAllUserDataAsync(id);
             await _usuarioRepository.DeleteAsync(id);
+            await RecordAuditAsync("account.delete", id, existing.Email, true, "Conta e dados associados excluidos.");
 
             var configuredSecure = _configuration.GetValue<bool?>("Auth:CookieSecure");
             Response.Cookies.Delete("token", new CookieOptions
@@ -216,6 +225,32 @@ namespace ImovPlan.API.Controllers
             var json = System.Text.Json.JsonSerializer.Serialize(exportData, new System.Text.Json.JsonSerializerOptions { WriteIndented = true });
             var bytes = System.Text.Encoding.UTF8.GetBytes(json);
             return File(bytes, "application/json", $"exportacao_dados_{usuarioId}.json");
+        }
+
+        private async Task RecordAuditAsync(string eventType, string? userId, string? email, bool success, string details)
+        {
+            try
+            {
+                var emailHash = string.IsNullOrWhiteSpace(email)
+                    ? null
+                    : Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(email.Trim().ToLowerInvariant()))).ToLowerInvariant();
+
+                await _auditEventRepository.AddAsync(new AuditEvent
+                {
+                    EventType = eventType,
+                    UserId = userId,
+                    EmailHash = emailHash,
+                    IpAddress = HttpContext.Connection.RemoteIpAddress?.ToString(),
+                    UserAgent = Request.Headers.UserAgent.ToString(),
+                    Success = success,
+                    Details = details,
+                    CorrelationId = HttpContext.TraceIdentifier
+                });
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Falha ao registrar evento de auditoria {EventType}", eventType);
+            }
         }
 
         private static bool VerifyPassword(string password, string passwordHash)

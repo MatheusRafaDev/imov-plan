@@ -5,6 +5,7 @@ using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using ImovPlan.Application.Services.Interfaces;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Caching.Memory;
 
 namespace ImovPlan.Infrastructure.Services
 {
@@ -12,12 +13,15 @@ namespace ImovPlan.Infrastructure.Services
     {
         private readonly HttpClient _httpClient;
         private readonly ILogger<BrasilApiLocationProvider> _logger;
+        private readonly IMemoryCache _cache;
+        private static readonly SemaphoreSlim FetchLock = new(1, 1);
 
-        public BrasilApiLocationProvider(HttpClient httpClient, ILogger<BrasilApiLocationProvider> logger)
+        public BrasilApiLocationProvider(HttpClient httpClient, ILogger<BrasilApiLocationProvider> logger, IMemoryCache cache)
         {
             _httpClient = httpClient;
             _httpClient.BaseAddress = new Uri("https://brasilapi.com.br/api/");
             _logger = logger;
+            _cache = cache;
         }
 
         public async Task<AddressDto?> GetAddressByCepAsync(string cep)
@@ -30,26 +34,44 @@ namespace ImovPlan.Infrastructure.Services
                     return null;
                 }
 
-                var response = await _httpClient.GetAsync($"cep/v1/{cleanCep}");
-                if (!response.IsSuccessStatusCode)
+                var cacheKey = $"cep:{cleanCep}";
+                if (_cache.TryGetValue(cacheKey, out AddressDto? cached))
+                    return cached;
+
+                await FetchLock.WaitAsync();
+                try
                 {
-                    return null;
+                    if (_cache.TryGetValue(cacheKey, out cached))
+                        return cached;
+
+                    using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(8));
+                    var response = await _httpClient.GetAsync($"cep/v1/{cleanCep}", cts.Token);
+                    if (!response.IsSuccessStatusCode)
+                    {
+                        return null;
+                    }
+
+                    var content = await response.Content.ReadAsStringAsync(cts.Token);
+                    var options = new JsonSerializerOptions { PropertyNameCaseInsensitive = true };
+                    var result = JsonSerializer.Deserialize<BrasilApiCepDto>(content, options);
+
+                    if (result == null) return null;
+
+                    var address = new AddressDto
+                    {
+                        Cep = result.Cep,
+                        Street = result.Street,
+                        Neighborhood = result.Neighborhood,
+                        City = result.City,
+                        State = result.State
+                    };
+                    _cache.Set(cacheKey, address, TimeSpan.FromHours(24));
+                    return address;
                 }
-
-                var content = await response.Content.ReadAsStringAsync();
-                var options = new JsonSerializerOptions { PropertyNameCaseInsensitive = true };
-                var result = JsonSerializer.Deserialize<BrasilApiCepDto>(content, options);
-
-                if (result == null) return null;
-
-                return new AddressDto
+                finally
                 {
-                    Cep = result.Cep,
-                    Street = result.Street,
-                    Neighborhood = result.Neighborhood,
-                    City = result.City,
-                    State = result.State
-                };
+                    FetchLock.Release();
+                }
             }
             catch (Exception ex)
             {

@@ -19,6 +19,7 @@ namespace ImovPlan.Infrastructure.Data
         public virtual DbSet<EvolucaoMensalSimulacao> EvolucoesMensaisSimulacao { get; init; }
         public virtual DbSet<ParametrosFinanceiros> ParametrosFinanceiros { get; init; }
         public virtual DbSet<PontoInteresseCache> PontosInteresseCache { get; init; }
+        public virtual DbSet<AuditEvent> AuditEvents { get; init; }
 
         public AppDbContext(DbContextOptions<AppDbContext> options) : base(options)
         {
@@ -47,6 +48,7 @@ namespace ImovPlan.Infrastructure.Data
                 modelBuilder.Entity<EvolucaoMensalSimulacao>().ToCollection("evolucaoMensalSimulacoes");
                 modelBuilder.Entity<ParametrosFinanceiros>().ToCollection("parametrosFinanceiros");
                 modelBuilder.Entity<PontoInteresseCache>().ToCollection("pontosInteresseCache");
+                modelBuilder.Entity<AuditEvent>().ToCollection("auditEvents");
             }
 
             // Owned entity mappings

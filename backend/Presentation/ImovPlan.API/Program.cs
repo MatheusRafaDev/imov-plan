@@ -59,6 +59,7 @@ if (!string.IsNullOrWhiteSpace(envPort) && string.IsNullOrWhiteSpace(Environment
 
 // Add services to the container.
 builder.Services.AddMemoryCache();
+builder.Services.AddSingleton<OperationalMetrics>();
 builder.Services.AddResponseCompression(options =>
 {
     options.EnableForHttps = true;
@@ -152,6 +153,7 @@ builder.Services.AddRateLimiter(options =>
 builder.Services.AddHttpClient("Nominatim", client =>
 {
     client.DefaultRequestHeaders.Add("User-Agent", "CasalPlanner/1.0 (Contact: matheusrafadev@github)");
+    client.Timeout = TimeSpan.FromSeconds(10);
 });
 
 // Configure JWT Authentication
@@ -164,6 +166,19 @@ var jwtKeyBytes = Encoding.UTF8.GetBytes(jwtKey);
 if (jwtKeyBytes.Length < 32)
 {
     throw new InvalidOperationException("JWT_SECRET must be at least 32 bytes long when using HS256. Update the key in environment variables or appsettings.");
+}
+var weakJwtValues = new[] { "SUBSTITUA_POR_UMA_CHAVE_FORTE_MIN_32_CHARS", "CHANGE_ME", "chave_secreta", "secret", "development-only-secret" };
+if (weakJwtValues.Any(value => jwtKey.Contains(value, StringComparison.OrdinalIgnoreCase)))
+{
+    throw new InvalidOperationException("JWT_SECRET is using a known placeholder or weak value. Configure a random secret.");
+}
+if (builder.Environment.IsProduction())
+{
+    var cookieSecure = builder.Configuration.GetValue<bool?>("Auth:CookieSecure");
+    if (cookieSecure != true)
+    {
+        throw new InvalidOperationException("Auth:CookieSecure must be true in production.");
+    }
 }
 var jwtIssuer = builder.Configuration["JWT_ISSUER"] ?? builder.Configuration["JWT:Issuer"] ?? "ImovPlanAPI";
 var jwtAudience = builder.Configuration["JWT_AUDIENCE"] ?? builder.Configuration["JWT:Audience"] ?? "ImovPlanClient";
@@ -265,6 +280,7 @@ builder.Services.AddScoped<IAporteExtraRepository, AporteExtraRepository>();
 builder.Services.AddScoped<IGastoDetalhadoRepository, GastoDetalhadoRepository>();
 builder.Services.AddScoped<IHistoricoSimulacaoRepository, HistoricoSimulacaoRepository>();
 builder.Services.AddScoped<IParametrosFinanceirosRepository, ParametrosFinanceirosRepository>();
+builder.Services.AddScoped<IAuditEventRepository, AuditEventRepository>();
 
 // Register Services
 builder.Services.AddScoped<ICalculoFinanceiroService, CalculoFinanceiroService>();
@@ -272,17 +288,39 @@ builder.Services.AddScoped<ISimulacaoService, SimulacaoService>();
 builder.Services.AddScoped<IFinanciamentoService, FinanciamentoService>();
 builder.Services.AddScoped<IPlanoService, PlanejamentoService>();
 builder.Services.AddScoped<ITokenService, JwtTokenService>();
-builder.Services.AddHttpClient<IEmailService, ImovPlan.Infrastructure.Services.BrevoEmailService>();
-builder.Services.AddHttpClient<IAiConsultingService, ImovPlan.Infrastructure.Services.GroqAiService>();
-builder.Services.AddHttpClient<ImovPlan.Application.Services.Interfaces.IPontoInteresseProvider, ImovPlan.Infrastructure.Services.OverpassPontoInteresseService>();
+builder.Services.AddHttpClient<IEmailService, ImovPlan.Infrastructure.Services.BrevoEmailService>(client =>
+{
+    client.Timeout = TimeSpan.FromSeconds(15);
+});
+builder.Services.AddHttpClient<IAiConsultingService, ImovPlan.Infrastructure.Services.GroqAiService>(client =>
+{
+    client.Timeout = TimeSpan.FromSeconds(60);
+});
+builder.Services.AddHttpClient<ImovPlan.Application.Services.Interfaces.IPontoInteresseProvider, ImovPlan.Infrastructure.Services.OverpassPontoInteresseService>(client =>
+{
+    client.Timeout = TimeSpan.FromSeconds(30);
+});
 builder.Services.AddScoped<IPontoInteresseService, ImovPlan.Infrastructure.Services.AggregatedPontoInteresseService>();
-builder.Services.AddHttpClient<IFinancialRatesProvider, ImovPlan.Infrastructure.Services.BrasilApiFinancialProvider>();
-builder.Services.AddHttpClient<ILocationProvider, ImovPlan.Infrastructure.Services.BrasilApiLocationProvider>();
+builder.Services.AddHttpClient<IFinancialRatesProvider, ImovPlan.Infrastructure.Services.BrasilApiFinancialProvider>(client =>
+{
+    client.Timeout = TimeSpan.FromSeconds(10);
+});
+builder.Services.AddHttpClient<ILocationProvider, ImovPlan.Infrastructure.Services.BrasilApiLocationProvider>(client =>
+{
+    client.Timeout = TimeSpan.FromSeconds(10);
+});
 
 // Background Services
 builder.Services.AddHostedService<ImovPlan.API.Services.MongoDbIndexInitializer>();
 
 var app = builder.Build();
+var operationalMetrics = app.Services.GetRequiredService<OperationalMetrics>();
+
+app.Use(async (context, next) =>
+{
+    await next();
+    operationalMetrics.RecordRequest(context.Response.StatusCode);
+});
 
 // Global Exception Logging Middleware
 app.Use(async (context, next) =>
@@ -342,5 +380,24 @@ app.MapGet("/", () => Results.Ok(new
 }));
 app.MapHealthChecks("/health");
 app.MapHealthChecks("/api/health");
+app.MapGet("/metrics", () =>
+{
+    var lines = new List<string>
+    {
+        "# HELP imovplan_http_requests_total Total HTTP requests.",
+        "# TYPE imovplan_http_requests_total counter",
+        $"imovplan_http_requests_total {operationalMetrics.Requests}",
+        "# HELP imovplan_http_server_errors_total Total HTTP 5xx responses.",
+        "# TYPE imovplan_http_server_errors_total counter",
+        $"imovplan_http_server_errors_total {operationalMetrics.Errors}"
+    };
+    foreach (var status in operationalMetrics.StatusCounts.OrderBy(pair => pair.Key))
+    {
+        lines.Add($"imovplan_http_responses_total{{status=\"{status.Key}\"}} {status.Value}");
+    }
+    return Results.Text(string.Join('\n', lines) + "\n", "text/plain; version=0.0.4");
+});
 
 app.Run();
+
+public partial class Program;

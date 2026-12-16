@@ -25,19 +25,22 @@ namespace ImovPlan.API.Controllers
         private readonly IConfiguration _configuration;
         private readonly IEmailService _emailService;
         private readonly ILogger<AuthController> _logger;
+        private readonly IAuditEventRepository _auditEventRepository;
 
         public AuthController(
             IUsuarioRepository usuarioRepository,
             ITokenService tokenService,
             IConfiguration configuration,
             IEmailService emailService,
-            ILogger<AuthController> logger)
+            ILogger<AuthController> logger,
+            IAuditEventRepository auditEventRepository)
         {
             _usuarioRepository = usuarioRepository;
             _tokenService = tokenService;
             _configuration = configuration;
             _emailService = emailService;
             _logger = logger;
+            _auditEventRepository = auditEventRepository;
         }
 
         [HttpPost("register")]
@@ -72,10 +75,12 @@ namespace ImovPlan.API.Controllers
             };
 
             await _usuarioRepository.CreateAsync(user);
+            await RecordAuditAsync("login.register", user.Id, normalizedEmail, true, "Conta criada.");
 
             var isMobile = IsMobileDevice();
             var token = _tokenService.GenerateJwtToken(user.Id, user.Role ?? "User", isMobile);
             SetTokenCookie(token, isMobile);
+            await RecordAuditAsync("login.success", user.Id, normalizedEmail, true, "Login local realizado.");
 
             return Ok(new
             {
@@ -89,7 +94,10 @@ namespace ImovPlan.API.Controllers
             var normalizedEmail = (request.Email ?? string.Empty).Trim().ToLowerInvariant();
             var user = await _usuarioRepository.GetByEmailAsync(normalizedEmail);
             if (user == null)
+            {
+                await RecordAuditAsync("login.failure", null, normalizedEmail, false, "Email ou senha invalidos.");
                 return Unauthorized(new { message = "Email ou senha invalidos." });
+            }
 
             var passwordHash = user.PasswordHash ?? string.Empty;
             bool senhaValida = false;
@@ -113,11 +121,15 @@ namespace ImovPlan.API.Controllers
             }
 
             if (!senhaValida)
+            {
+                await RecordAuditAsync("login.failure", user.Id, normalizedEmail, false, "Senha invalida.");
                 return Unauthorized(new { message = "Email ou senha invalidos." });
+            }
 
             var isMobile = IsMobileDevice();
             var token = _tokenService.GenerateJwtToken(user.Id, user.Role ?? "User", isMobile);
             SetTokenCookie(token, isMobile);
+            await RecordAuditAsync("login.success", user.Id, normalizedEmail, true, "Login local realizado.");
 
             return Ok(new
             {
@@ -338,11 +350,38 @@ namespace ImovPlan.API.Controllers
             await _usuarioRepository.UpdateAsync(user.Id, user);
 
             _logger.LogInformation("Senha redefinida com sucesso para usuario {UserId}", user.Id);
+            await RecordAuditAsync("password.reset", user.Id, user.Email, true, "Senha redefinida por link unico.");
 
             return Ok(new { message = "Senha redefinida com sucesso! Voce ja pode fazer login com a nova senha." });
         }
 
         // -- Helpers -----------------------------------------------------------------
+
+        private async Task RecordAuditAsync(string eventType, string? userId, string? email, bool success, string details)
+        {
+            try
+            {
+                var emailHash = string.IsNullOrWhiteSpace(email)
+                    ? null
+                    : Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(email.Trim().ToLowerInvariant()))).ToLowerInvariant();
+
+                await _auditEventRepository.AddAsync(new AuditEvent
+                {
+                    EventType = eventType,
+                    UserId = userId,
+                    EmailHash = emailHash,
+                    IpAddress = HttpContext.Connection.RemoteIpAddress?.ToString(),
+                    UserAgent = Request.Headers.UserAgent.ToString(),
+                    Success = success,
+                    Details = details,
+                    CorrelationId = HttpContext.TraceIdentifier
+                });
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Falha ao registrar evento de auditoria {EventType}", eventType);
+            }
+        }
 
         private bool IsMobileDevice()
         {
@@ -360,6 +399,11 @@ namespace ImovPlan.API.Controllers
         private Microsoft.AspNetCore.Http.CookieOptions CreateTokenCookieOptions()
         {
             var configuredSecure = _configuration.GetValue<bool?>("Auth:CookieSecure");
+            if (!Request.IsHttps &&
+                string.Equals(_configuration["ASPNETCORE_ENVIRONMENT"], "Production", StringComparison.OrdinalIgnoreCase))
+            {
+                throw new InvalidOperationException("Auth cookies cannot be insecure in production.");
+            }
 
             return new Microsoft.AspNetCore.Http.CookieOptions
             {

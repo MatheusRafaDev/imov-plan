@@ -14,6 +14,8 @@ using ImovPlan.Application.DTOs;
 using ImovPlan.Application.Services.Interfaces;
 using ImovPlan.Domain.Interfaces;
 using System.Linq;
+using Microsoft.Extensions.Caching.Memory;
+using System.Security.Cryptography;
 
 namespace ImovPlan.Infrastructure.Services
 {
@@ -24,17 +26,21 @@ namespace ImovPlan.Infrastructure.Services
         private readonly IFinanciamentoService _financiamentoService;
         private readonly IParametrosFinanceirosRepository _parametrosRepo;
         private readonly ILogger<GroqAiService>? _logger;
+        private readonly IMemoryCache _cache;
+        private static readonly SemaphoreSlim RequestLock = new(1, 1);
 
         public GroqAiService(
             HttpClient httpClient,
             IConfiguration configuration,
             IFinanciamentoService financiamentoService,
             IParametrosFinanceirosRepository parametrosRepo,
+            IMemoryCache cache,
             ILogger<GroqAiService>? logger = null)
         {
             _httpClient = httpClient;
             _financiamentoService = financiamentoService;
             _parametrosRepo = parametrosRepo;
+            _cache = cache;
             _logger = logger;
 
             // Tenta pegar da variável de ambiente GROQ_API_KEY ou do appsettings (GroqConfig:ApiKey)
@@ -167,9 +173,20 @@ Obrigatório no seu laudo:
 
             try
             {
-                using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
                 var payload = await BuildPayloadAsync(request, stream: false);
-                using var content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json");
+                var payloadJson = JsonSerializer.Serialize(payload);
+                var cacheKey = "groq:consultoria:" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(payloadJson))).ToLowerInvariant();
+                if (_cache.TryGetValue(cacheKey, out string? cached) && !string.IsNullOrWhiteSpace(cached))
+                    return cached;
+
+                await RequestLock.WaitAsync();
+                try
+                {
+                    if (_cache.TryGetValue(cacheKey, out cached) && !string.IsNullOrWhiteSpace(cached))
+                        return cached;
+
+                using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+                using var content = new StringContent(payloadJson, Encoding.UTF8, "application/json");
                 using var response = await _httpClient.PostAsync("https://api.groq.com/openai/v1/chat/completions", content, cts.Token);
 
                 if (!response.IsSuccessStatusCode)
@@ -180,11 +197,19 @@ Obrigatório no seu laudo:
 
                 var responseString = await response.Content.ReadAsStringAsync(cts.Token);
                 using var doc = JsonDocument.Parse(responseString);
-                return doc.RootElement
+                var result = doc.RootElement
                           .GetProperty("choices")[0]
                           .GetProperty("message")
                           .GetProperty("content")
                           .GetString() ?? string.Empty;
+                if (!string.IsNullOrWhiteSpace(result))
+                    _cache.Set(cacheKey, result, TimeSpan.FromMinutes(15));
+                return result;
+                }
+                finally
+                {
+                    RequestLock.Release();
+                }
             }
             catch (Exception ex)
             {
@@ -196,6 +221,10 @@ Obrigatório no seu laudo:
         public async Task<string> GetAvaliacaoRegiaoAsync(string prompt)
         {
             if (_apiKey == "mock") return "Avaliando pelo Mock: Essa região apresenta uma infraestrutura básica com alguns comércios ao redor. Excelente opção para quem busca conveniência no dia a dia.";
+
+            var cacheKey = "groq:regiao:" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(prompt))).ToLowerInvariant();
+            if (_cache.TryGetValue(cacheKey, out string? cached) && !string.IsNullOrWhiteSpace(cached))
+                return cached;
 
             var payload = new
             {
@@ -217,11 +246,14 @@ Obrigatório no seu laudo:
 
                 var responseString = await response.Content.ReadAsStringAsync(cts.Token);
                 using var doc = JsonDocument.Parse(responseString);
-                return doc.RootElement
+                var result = doc.RootElement
                           .GetProperty("choices")[0]
                           .GetProperty("message")
                           .GetProperty("content")
                           .GetString() ?? string.Empty;
+                if (!string.IsNullOrWhiteSpace(result))
+                    _cache.Set(cacheKey, result, TimeSpan.FromHours(6));
+                return result;
             }
             catch (Exception ex)
             {
