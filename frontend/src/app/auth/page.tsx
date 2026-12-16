@@ -320,7 +320,7 @@ export default function AuthPage() {
             </h1>
             <p className="text-xs text-muted-foreground mt-0.5 transition-all duration-300">
               {isLogin
-                ? "Entre para acompanhar os cômodos, compras e orçamentos."
+                ? "Entre para acompanhar seus planos, compras e orçamentos."
                 : "Comece a planejar a conquista do seu imóvel próprio."}
             </p>
           </div>

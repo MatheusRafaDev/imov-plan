@@ -395,6 +395,18 @@
   .custom-scrollbar::-webkit-scrollbar-thumb:hover {
     background: hsl(var(--accent) / 0.8);
   }
+
+  [role="dialog"] button[title="Fechar"],
+  [role="dialog"] button[aria-label="Fechar"] {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  [role="dialog"] button,
+  [role="dialog"] input,
+  [role="dialog"] select {
+    scroll-margin-block: 12px;
+  }
 }
 
 @media (max-width: 767px) {

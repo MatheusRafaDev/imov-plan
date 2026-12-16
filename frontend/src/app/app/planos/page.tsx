@@ -13,6 +13,7 @@ import { toast } from "sonner";
 import { Building2, Plus, Trash2, CheckCircle2, Loader2, ArrowRight, Clock, Edit2, Check, X, AlertTriangle } from "lucide-react";
 import { SimulacaoService, type BackendSimulacaoResult } from "@/services/SimulacaoService";
 import { usePlanStore } from "@/store/usePlanStore";
+import { useModalAccessibility } from "@/hooks/useModalAccessibility";
 import { extractSaldoAtual } from "@/utils/simulacaoSelectors";
 
 export default function PlanosPage() {
@@ -507,6 +508,7 @@ function DeletePlanoModal({
   onConfirm: () => void;
   isExcluding: boolean;
 }) {
+  useModalAccessibility(() => !isExcluding && onClose(), isExcluding);
   if (!plano || typeof document === "undefined") return null;
 
   return createPortal(
@@ -514,6 +516,7 @@ function DeletePlanoModal({
       className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-modal-backdrop"
       role="dialog"
       aria-modal="true"
+      onMouseDown={(event) => event.target === event.currentTarget && !isExcluding && onClose()}
     >
       <div 
         className="relative w-full max-w-md rounded-2xl border border-border/70 bg-white dark:bg-card p-6 shadow-2xl animate-modal-box text-card-foreground overflow-hidden font-sans"

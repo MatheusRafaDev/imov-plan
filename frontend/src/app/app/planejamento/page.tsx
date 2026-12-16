@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
+import { useModalAccessibility } from "@/hooks/useModalAccessibility";
 import { useRouter, usePathname } from "next/navigation";
 import { navPorCenario } from "@/components/AppShell";
 import { usePlanLogic } from "@/hooks/usePlanLogic";
@@ -107,6 +108,14 @@ export default function PlanejamentoPage() {
   const [salvandoAporte, setSalvandoAporte] = useState(false);
   const [extraParaExcluir, setExtraParaExcluir] = useState<{ index: number; aporte: Aporte } | null>(null);
   const [excluindoAporte, setExcluindoAporte] = useState(false);
+
+  useModalAccessibility(() => {
+    if (extraParaExcluir && !excluindoAporte) setExtraParaExcluir(null);
+    else if (isAportesExtrasModalOpen && !salvandoAporte) {
+      setIsAportesExtrasModalOpen(false);
+      setEditingAporteIndex(null);
+    }
+  }, !isAportesExtrasModalOpen && !extraParaExcluir);
   
   const [novoAporte, setNovoAporte] = useState({
     tipo: "aporte" as "aporte" | "retirada",
@@ -504,6 +513,7 @@ export default function PlanejamentoPage() {
           className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in duration-200"
           role="dialog"
           aria-modal="true"
+          onMouseDown={(event) => event.target === event.currentTarget && !salvandoAporte && (setIsAportesExtrasModalOpen(false), setEditingAporteIndex(null))}
         >
           <div 
             className="relative w-full max-w-lg max-h-[90dvh] flex flex-col rounded-2xl border border-border/70 bg-card shadow-2xl animate-in zoom-in-95 duration-200 text-card-foreground overflow-hidden font-sans"
@@ -734,6 +744,7 @@ export default function PlanejamentoPage() {
           className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in duration-200"
           role="dialog"
           aria-modal="true"
+          onMouseDown={(event) => event.target === event.currentTarget && !excluindoAporte && setExtraParaExcluir(null)}
         >
           <div 
             className="relative w-full max-w-md rounded-2xl border border-border/70 bg-white dark:bg-card p-6 shadow-2xl animate-in zoom-in-95 duration-200 text-card-foreground overflow-hidden"

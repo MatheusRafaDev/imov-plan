@@ -15,6 +15,7 @@ import { RowActions } from "./TabelaMesAMes/RowActions";
 import { ExtrasCell } from "./TabelaMesAMes/ExtrasCell";
 import { ExportPlanDropdown } from "@/components/ExportPlanDropdown";
 import type { ModalTab } from "./TabelaMesAMes/EditMesModal";
+import { useModalAccessibility } from "@/hooks/useModalAccessibility";
 
 const ModalLoadingFallback = () => (
   <div className="fixed inset-0 z-[60] grid place-items-center bg-black/50 p-4" role="status" aria-label="Carregando janela">
@@ -174,6 +175,7 @@ export const TabelaMesAMes = React.memo(function TabelaMesAMes({
   const [modalFocusPessoaId, setModalFocusPessoaId] = useState<string | null>(null);
   const [extraParaExcluir, setExtraParaExcluir] = useState<{ index: number; origem: string; valor: number; pessoaNome?: string; data?: string; tipo?: "aporte" | "retirada" } | null>(null);
   const [excluindoExtra, setExcluindoExtra] = useState(false);
+  useModalAccessibility(() => !excluindoExtra && setExtraParaExcluir(null), extraParaExcluir === null || excluindoExtra);
 
   // Estados e ref para controle da rolagem horizontal
   const tableContainerRef = useRef<HTMLDivElement>(null);
@@ -1167,6 +1169,7 @@ export const TabelaMesAMes = React.memo(function TabelaMesAMes({
           className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in duration-200"
           role="dialog"
           aria-modal="true"
+          onMouseDown={(event) => event.target === event.currentTarget && !excluindoExtra && setExtraParaExcluir(null)}
         >
           <div 
             className="relative w-full max-w-md rounded-2xl border border-border/70 bg-white dark:bg-card p-6 shadow-2xl animate-in zoom-in-95 duration-200 text-card-foreground overflow-hidden font-sans"

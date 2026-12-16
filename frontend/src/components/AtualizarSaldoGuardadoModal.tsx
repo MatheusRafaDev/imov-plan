@@ -8,6 +8,7 @@ import { MoneyInput } from "@/components/MoneyInput";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
 import { brl, rendimentoEstimadoMensal } from "@/lib/finance";
+import { useModalAccessibility } from "@/hooks/useModalAccessibility";
 
 export interface AtualizarSaldoGuardadoModalProps {
   isOpen: boolean;
@@ -28,6 +29,7 @@ function AtualizarSaldoGuardadoModalContent({
 }: {
   onClose: () => void;
 }) {
+  useModalAccessibility(onClose);
   const { pessoas, setPessoas, salvarPlano, calcularBackend, progressoAtualPorPessoa, objetivo, setObjetivo } = usePlanLogic();
   const [salvando, setSalvando] = useState(false);
 
@@ -126,6 +128,7 @@ function AtualizarSaldoGuardadoModalContent({
       className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in duration-200"
       role="dialog"
       aria-modal="true"
+      onMouseDown={(event) => event.target === event.currentTarget && onClose()}
     >
       <div
         className="relative w-full max-w-xl max-h-[90vh] flex flex-col rounded-3xl border border-border/70 bg-card p-0 shadow-2xl animate-in zoom-in-95 duration-200 text-card-foreground overflow-hidden font-sans"

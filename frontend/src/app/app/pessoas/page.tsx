@@ -13,6 +13,7 @@ import { toast } from "sonner";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { MoneyInput } from "@/components/MoneyInput";
+import { useModalAccessibility } from "@/hooks/useModalAccessibility";
 
 const generateObjectId = () => {
   if (typeof crypto !== "undefined" && typeof crypto.getRandomValues === "function") {
@@ -121,6 +122,7 @@ export default function PessoasPage() {
   });
   const [novoGastoForm, setNovoGastoForm] = useState({ nome: "", valor: 0 as number | "" });
   const [pessoaParaRemover, setPessoaParaRemover] = useState<string | null>(null);
+  useModalAccessibility(() => setPessoaParaRemover(null), pessoaParaRemover === null);
 
   const taxaCdiAnual = Number(objetivo?.taxaCdiAnual ?? 10.5);
 
@@ -613,6 +615,7 @@ export default function PessoasPage() {
           className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in duration-200"
           role="dialog"
           aria-modal="true"
+          onMouseDown={(event) => event.target === event.currentTarget && setPessoaParaRemover(null)}
         >
           <div 
             className="relative w-full max-w-md rounded-2xl border border-border/70 bg-white dark:bg-card p-6 shadow-2xl animate-in zoom-in-95 duration-200 text-card-foreground overflow-hidden"

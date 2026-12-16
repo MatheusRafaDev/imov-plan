@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card } from "@/components/ui/card";
 import { toast } from "sonner";
+import { useModalAccessibility } from "@/hooks/useModalAccessibility";
 import {
   User,
   Mail,
@@ -31,6 +32,7 @@ export default function PerfilPage() {
   const [loadingProfile, setLoadingProfile] = useState(!user);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  useModalAccessibility(() => !deleting && setShowDeleteModal(false), deleting || !showDeleteModal);
 
   // Redefinicao de senha via email
   const [sendingResetEmail, setSendingResetEmail] = useState(false);
@@ -341,6 +343,7 @@ export default function PerfilPage() {
           className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in duration-200"
           role="dialog"
           aria-modal="true"
+          onMouseDown={(event) => event.target === event.currentTarget && !deleting && setShowDeleteModal(false)}
         >
           <Card className="relative w-full max-w-md p-6 space-y-4 shadow-2xl border-destructive/20 animate-in zoom-in-95 overflow-hidden">
             <div className="absolute top-0 left-0 right-0 h-1 bg-destructive" />

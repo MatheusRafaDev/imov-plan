@@ -18,6 +18,7 @@ import {
   type EvolucaoMesResultado 
 } from "@/lib/finance";
 import { Button } from "@/components/ui/button";
+import { useModalAccessibility } from "@/hooks/useModalAccessibility";
 import { getBrasiliaToday } from "@/utils/dates";
 
 
@@ -72,6 +73,7 @@ export function DetalheMesDiarioModal({
 }: DetalheMesDiarioModalProps) {
   const [diaAporte, setDiaAporte] = useState<number>(diaAporteInicial);
   const [salvandoPadrao, setSalvandoPadrao] = useState(false);
+  useModalAccessibility(onClose, !isOpen);
   const [apenasUteis, setApenasUteis] = useState(false);
   const [mostrarColunasIndividuais, setMostrarColunasIndividuais] = useState(false);
   const [mostrarConfigAportes, setMostrarConfigAportes] = useState(false);
@@ -204,7 +206,10 @@ export function DetalheMesDiarioModal({
   };
 
   return createPortal(
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-background/70 backdrop-blur-sm animate-modal-backdrop">
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-background/70 backdrop-blur-sm animate-modal-backdrop"
+      onMouseDown={(event) => event.target === event.currentTarget && onClose()}
+    >
       {/* Backdrop não fecha ao clicar fora - saída somente pelo botão X */}
       <div 
         className="fixed inset-0 -z-10" 

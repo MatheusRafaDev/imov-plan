@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { MoneyInput } from "@/components/MoneyInput";
 import { brl } from "@/lib/finance";
+import { useModalAccessibility } from "@/hooks/useModalAccessibility";
 
 export type ModalTab = "aportes" | "extras" | "acumulado";
 
@@ -111,6 +112,7 @@ export function EditMesModal({
   onSaveAcumulado,
 }: EditMesModalProps) {
   const [activeTab, setActiveTab] = useState<ModalTab>(mes === 0 ? (initialTab === "extras" ? "extras" : "acumulado") : initialTab);
+  useModalAccessibility(onClose, !isOpen);
 
   // Formatar data abreviada (ex: Jan/26)
   const dataFormatada = (() => {
@@ -286,7 +288,10 @@ export function EditMesModal({
   if (!isOpen || typeof document === "undefined") return null;
 
   return createPortal(
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-background/60 backdrop-blur-[2px] animate-modal-backdrop">
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-background/60 backdrop-blur-[2px] animate-modal-backdrop"
+      onMouseDown={(event) => event.target === event.currentTarget && onClose()}
+    >
       <div 
         className="fixed inset-0 -z-10" 
         aria-hidden="true" 
