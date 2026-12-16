@@ -6,6 +6,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.Extensions.Configuration;
@@ -28,19 +29,22 @@ namespace ImovPlan.API.Controllers
         private readonly IConfiguration _configuration;
         private readonly IAuditEventRepository _auditEventRepository;
         private readonly ILogger<UsuarioController> _logger;
+        private readonly IWebHostEnvironment _environment;
 
         public UsuarioController(
             IUsuarioRepository usuarioRepository,
             IPlanoService planoService,
             IConfiguration configuration,
             IAuditEventRepository auditEventRepository,
-            ILogger<UsuarioController> logger)
+            ILogger<UsuarioController> logger,
+            IWebHostEnvironment environment)
         {
             _usuarioRepository = usuarioRepository;
             _planoService = planoService;
             _configuration = configuration;
             _auditEventRepository = auditEventRepository;
             _logger = logger;
+            _environment = environment;
         }
 
         [HttpGet("{id}")]
@@ -167,7 +171,7 @@ namespace ImovPlan.API.Controllers
             Response.Cookies.Delete("token", new CookieOptions
             {
                 HttpOnly = true,
-                Secure = configuredSecure ?? Request.IsHttps,
+                Secure = configuredSecure ?? (_environment.IsProduction() || Request.IsHttps),
                 SameSite = SameSiteMode.Lax,
                 Path = "/"
             });

@@ -5,6 +5,7 @@ using System.Text;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using ImovPlan.Domain.Entities;
@@ -26,6 +27,7 @@ namespace ImovPlan.API.Controllers
         private readonly IEmailService _emailService;
         private readonly ILogger<AuthController> _logger;
         private readonly IAuditEventRepository _auditEventRepository;
+        private readonly IWebHostEnvironment _environment;
 
         public AuthController(
             IUsuarioRepository usuarioRepository,
@@ -33,7 +35,8 @@ namespace ImovPlan.API.Controllers
             IConfiguration configuration,
             IEmailService emailService,
             ILogger<AuthController> logger,
-            IAuditEventRepository auditEventRepository)
+            IAuditEventRepository auditEventRepository,
+            IWebHostEnvironment environment)
         {
             _usuarioRepository = usuarioRepository;
             _tokenService = tokenService;
@@ -41,6 +44,7 @@ namespace ImovPlan.API.Controllers
             _emailService = emailService;
             _logger = logger;
             _auditEventRepository = auditEventRepository;
+            _environment = environment;
         }
 
         [HttpPost("register")]
@@ -399,16 +403,11 @@ namespace ImovPlan.API.Controllers
         private Microsoft.AspNetCore.Http.CookieOptions CreateTokenCookieOptions()
         {
             var configuredSecure = _configuration.GetValue<bool?>("Auth:CookieSecure");
-            if (!Request.IsHttps &&
-                string.Equals(_configuration["ASPNETCORE_ENVIRONMENT"], "Production", StringComparison.OrdinalIgnoreCase))
-            {
-                throw new InvalidOperationException("Auth cookies cannot be insecure in production.");
-            }
 
             return new Microsoft.AspNetCore.Http.CookieOptions
             {
                 HttpOnly = true,
-                Secure = configuredSecure ?? Request.IsHttps,
+                Secure = configuredSecure ?? (_environment.IsProduction() || Request.IsHttps),
                 SameSite = Microsoft.AspNetCore.Http.SameSiteMode.Lax,
                 Path = "/"
             };

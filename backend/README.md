@@ -20,7 +20,7 @@ Cadastre as variaveis abaixo nos ambientes necessarios (Preview e Production):
 | Variavel | Necessaria | Observacao |
 | --- | --- | --- |
 | `JWT_SECRET` | Sim | Pelo menos 32 bytes; use um valor aleatorio e secreto. |
-| `Auth__CookieSecure` | Sim em Production | Deve ser `true` para habilitar cookies seguros. |
+| `Auth__CookieSecure` | Opcional | Em Production, cookies `Secure` são habilitados por padrão; se definida, use `true`. |
 | `MONGO_CONNECTION_STRING` | Sim | String de conexao do MongoDB Atlas. |
 | `MONGO_DATABASE_NAME` | Sim | Nome do banco da aplicacao. |
 | `CORS_ALLOWED_ORIGINS` | Sim | URL do frontend, sem barra final. Multiplas URLs sao separadas por virgula. |

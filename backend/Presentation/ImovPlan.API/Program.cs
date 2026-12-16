@@ -175,9 +175,9 @@ if (weakJwtValues.Any(value => jwtKey.Contains(value, StringComparison.OrdinalIg
 if (builder.Environment.IsProduction())
 {
     var cookieSecure = builder.Configuration.GetValue<bool?>("Auth:CookieSecure");
-    if (cookieSecure != true)
+    if (cookieSecure == false)
     {
-        throw new InvalidOperationException("Auth:CookieSecure must be true in production.");
+        throw new InvalidOperationException("Auth:CookieSecure cannot be false in production.");
     }
 }
 var jwtIssuer = builder.Configuration["JWT_ISSUER"] ?? builder.Configuration["JWT:Issuer"] ?? "ImovPlanAPI";
