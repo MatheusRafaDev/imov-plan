@@ -4,7 +4,7 @@ import { useSaveDraft, usePlanDraft, formatDraftPayload, formatarDataCheckpoint 
 import { useCalcularSimulacao, useUltimaSimulacao } from '@/hooks/useSimulacao';
 import { useDebouncedCallback } from 'use-debounce';
 import { calcularEvolucaoDiariaDoMes } from '@/lib/finance';
-import { getBrasiliaToday } from '@/utils/dates';
+import { getBrasiliaToday, toLocalDateIso } from '@/utils/dates';
 
 
 // Fila global para serializar requisições de salvamento e evitar concorrência
@@ -154,7 +154,7 @@ export function usePlanLogic() {
       percentualCustosExtras: currentState.objetivo?.percentualCustosExtras,
       tipoInvestimento: currentState.objetivo?.tipoInvestimento,
       prazoMaxMeses: currentState.objetivo?.prazoMaxMeses,
-      dataInicio: currentState.objetivo?.dataInicio,
+      dataInicio: toLocalDateIso(currentState.objetivo?.dataInicio) ?? undefined,
       valorJaGuardado: currentState.objetivo?.valorJaGuardado,
       aportesMensais: currentState.pessoas.map((p) => {
         const hasExplicitValorAtual = p.valorAtual !== undefined && p.valorAtual !== null;
@@ -171,12 +171,12 @@ export function usePlanLogic() {
         pessoaId: a.pessoaId || '',
         pessoaNome: a.pessoaNome || undefined,
         valor: Number(a.valor) || 0,
-        data: a.data,
+        data: toLocalDateIso(a.data) ?? a.data,
         origem: a.origem || 'Aporte Extra',
         tipo: (a.tipo ? String(a.tipo).toLowerCase() : "aporte") === "retirada" ? "retirada" : "aporte",
         motivo: a.motivo || undefined,
         revertido: Boolean(a.revertido),
-        revertidoEm: a.revertidoEm || undefined,
+        revertidoEm: a.revertidoEm ? (toLocalDateIso(a.revertidoEm) ?? undefined) : undefined,
       })),
       aportesRegularesEditados: currentState.aportesRegularesEditados,
       aportesRegularesEditadosPorPessoa: currentState.aportesRegularesEditadosPorPessoa,

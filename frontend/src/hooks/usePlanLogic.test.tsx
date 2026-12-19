@@ -295,6 +295,66 @@ describe("usePlanLogic - progressoAtual, salvamento e integração", () => {
     );
   });
 
+  it("calcularBackend formata dataInicio (Date) e datas de aportesExtras como yyyy-MM-dd", async () => {
+    const { SimulacaoService } = await import("@/services/SimulacaoService");
+    vi.mocked(SimulacaoService.calcularSimulacao).mockResolvedValue({ id: "sim-2" } as any);
+
+    usePlanStore.getState().setPlanoId("plano-date");
+    usePlanStore.getState().setObjetivo({
+      valorImovel: 300000,
+      percentualEntrada: 20,
+      percentualCustosExtras: 5,
+      tipoInvestimento: "cdb_100",
+      valorJaGuardado: 0,
+      taxaCdiAnual: 10.5,
+      percentualCdi: 100,
+      prazoMaxMeses: 10,
+      dataInicio: new Date(2026, 8, 1, 12, 0, 0),
+    });
+    usePlanStore.getState().setPessoas([
+      {
+        id: "p1",
+        nome: "Matheus",
+        renda_mensal: 6000,
+        renda_complementar: 0,
+        gastos_mensais: 2500,
+        aporte_mensal: 2470,
+        valorInicial: 0,
+      },
+    ]);
+    usePlanStore.getState().setAportesExtras([
+      {
+        tipo: "aporte",
+        data: "2026-12-18T12:00:00.000Z",
+        valor: 1800,
+        origem: "13º Salário",
+        pessoaId: "p1",
+        pessoaNome: "Matheus",
+      },
+    ]);
+
+    const { result } = renderHook(() => usePlanLogic(), { wrapper });
+    await act(async () => {
+      await result.current.calcularBackend("plano-date");
+    });
+
+    expect(SimulacaoService.calcularSimulacao).toHaveBeenCalledWith(
+      "plano-date",
+      expect.objectContaining({
+        dataInicio: "2026-09-01",
+        aportesExtras: [
+          expect.objectContaining({
+            data: "2026-12-18",
+            valor: 1800,
+            origem: "13º Salário",
+            tipo: "aporte",
+            pessoaId: "p1",
+          }),
+        ],
+      })
+    );
+  });
+
   it("salvarPlano captura planoId antes da fila e preserva dataInicio sem deslocamento UTC", async () => {
     let resolvePut!: () => void;
     vi.mocked(api.put).mockImplementation(

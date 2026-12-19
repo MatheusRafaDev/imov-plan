@@ -7,7 +7,7 @@ import { useRouter, usePathname } from "next/navigation";
 import { navPorCenario } from "@/components/AppShell";
 import { usePlanLogic } from "@/hooks/usePlanLogic";
 import { brl, rendimentoEstimadoMensal, aporteNecessarioParaPrazo, type Aporte } from "@/lib/finance";
-import { getBrasiliaToday } from "@/utils/dates";
+import { getBrasiliaToday, toLocalDateIso } from "@/utils/dates";
 import { toast } from "sonner";
 import { Card } from "@/components/ui/card";
 import { MoneyInput } from "@/components/MoneyInput";
@@ -48,6 +48,7 @@ export default function PlanejamentoPage() {
   const isLoading = isDraftLoading;
   const [isEditingTotal, setIsEditingTotal] = useState(false);
   const recoveredPlanoRef = useRef<string | null>(null);
+  const reconciledExtrasRef = useRef<string | null>(null);
   const userModifiedPlanoRef = useRef<string | null>(null);
 
   const prosseguir = async () => {
@@ -102,6 +103,48 @@ export default function PlanejamentoPage() {
       }
     }
   }, [isDraftLoading, planoId, aportesExtras.length, backendData, setAportesExtras, salvarPlano]);
+
+  // Se o rascunho já possuir movimentações salvas que não estão refletidas na última simulação
+  // (ex.: após falha de recálculo), dispara um único recálculo automático por estado.
+  useEffect(() => {
+    if (isDraftLoading || calculating || !planoId || pessoas.length === 0 || !backendData?.detalhesMensais?.length) {
+      return;
+    }
+
+    const expectedByMonth = new Map<string, { aportes: number; retiradas: number }>();
+    for (const a of aportesExtras) {
+      if (a.revertido) continue;
+      const monthKey = toLocalDateIso(a.data)?.slice(0, 7);
+      if (!monthKey) continue;
+      const entry = expectedByMonth.get(monthKey) ?? { aportes: 0, retiradas: 0 };
+      const isRetirada = String(a.tipo || "").toLowerCase() === "retirada" || Number(a.valor) < 0;
+      const absVal = Math.abs(Number(a.valor) || 0);
+      if (isRetirada) entry.retiradas += absVal;
+      else entry.aportes += absVal;
+      expectedByMonth.set(monthKey, entry);
+    }
+
+    const hasMismatch = backendData.detalhesMensais.some((r) => {
+      const rowMonth = toLocalDateIso(r.dataReferencia)?.slice(0, 7) ?? String(r.dataReferencia || "").slice(0, 7);
+      if (!rowMonth) return false;
+      const expected = expectedByMonth.get(rowMonth) ?? { aportes: 0, retiradas: 0 };
+      const actualAportes = Number(r.aportesExtras || 0);
+      const actualRetiradas = Number(r.retiradas || 0);
+      return Math.abs(expected.aportes - actualAportes) > 0.01 || Math.abs(expected.retiradas - actualRetiradas) > 0.01;
+    });
+
+    if (!hasMismatch) return;
+
+    const signature = `${planoId}:${JSON.stringify(
+      aportesExtras.map((a) => [a.data, a.valor, a.tipo, Boolean(a.revertido)])
+    )}`;
+    if (reconciledExtrasRef.current === signature) return;
+    reconciledExtrasRef.current = signature;
+
+    calcularBackend(planoId).catch((err) => {
+      console.error("Erro ao sincronizar simulação com movimentações:", err);
+    });
+  }, [isDraftLoading, calculating, planoId, pessoas.length, aportesExtras, backendData, calcularBackend]);
   
   const [isAportesExtrasModalOpen, setIsAportesExtrasModalOpen] = useState(false);
   const [editingAporteIndex, setEditingAporteIndex] = useState<number | null>(null);
