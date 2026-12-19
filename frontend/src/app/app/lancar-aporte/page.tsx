@@ -91,6 +91,8 @@ function LancarAporteContent() {
 
   const jaConcluido = mesesConcluidos.includes(mesEfetivo);
   const total = pessoas.reduce((s, p) => s + (valores[p.id] ?? 0), 0);
+  const totalPlanejado = pessoas.reduce((s, p) => s + (Number(p.aporte_mensal) || 0), 0);
+  const diferencaTotal = total - totalPlanejado;
 
   const confirmar = async () => {
     if (!linhaMes) return;
@@ -197,6 +199,25 @@ function LancarAporteContent() {
       </div>
 
       <div className="bg-card border border-border/50 rounded-3xl p-5 sm:p-6 shadow-sm space-y-6">
+        <div className="grid grid-cols-3 gap-2 rounded-2xl bg-secondary/40 p-3 text-center">
+          <div>
+            <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Planejado</p>
+            <p className="mt-1 text-sm font-semibold">{brl(totalPlanejado)}</p>
+          </div>
+          <div>
+            <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Realizado</p>
+            <p className="mt-1 text-sm font-semibold">{brl(total)}</p>
+          </div>
+          <div>
+            <p className="text-[10px] uppercase tracking-wide text-muted-foreground">
+              {diferencaTotal < 0 ? "Faltou aportar" : "Aportou a mais"}
+            </p>
+            <p className={`mt-1 text-sm font-semibold ${diferencaTotal < 0 ? "text-destructive" : diferencaTotal > 0 ? "text-success" : "text-muted-foreground"}`}>
+              {brl(Math.abs(diferencaTotal))}
+            </p>
+          </div>
+        </div>
+
         {pessoas.map((p) => {
           const planejado = Number(p.aporte_mensal) || 0;
           const val = valores[p.id] ?? 0;
@@ -219,7 +240,7 @@ function LancarAporteContent() {
               />
               <p className={`text-xs mt-1.5 text-right ${diff !== 0 ? (diff > 0 ? "text-success font-semibold" : "text-destructive font-semibold") : "text-muted-foreground"}`}>
                 planejado: {brl(planejado)}
-                {diff !== 0 && ` (${diff > 0 ? "+" : ""}${brl(diff)})`}
+                {diff !== 0 && ` · ${diff > 0 ? "aportou a mais" : "faltou aportar"} ${brl(Math.abs(diff))}`}
               </p>
             </div>
           );
