@@ -167,8 +167,16 @@ if (jwtKeyBytes.Length < 32)
 {
     throw new InvalidOperationException("JWT_SECRET must be at least 32 bytes long when using HS256. Update the key in environment variables or appsettings.");
 }
-var weakJwtValues = new[] { "SUBSTITUA_POR_UMA_CHAVE_FORTE_MIN_32_CHARS", "CHANGE_ME", "chave_secreta", "secret", "development-only-secret" };
-if (weakJwtValues.Any(value => jwtKey.Contains(value, StringComparison.OrdinalIgnoreCase)))
+// Placeholders distintos (copiados de .env.example / docs) são rejeitados por substring.
+// Palavras genéricas como "secret" só são rejeitadas por igualdade exata, para não bloquear
+// chaves válidas que apenas contêm a palavra (ex.: "ci-only-secret-...").
+var placeholderJwtFragments = new[] { "SUBSTITUA_POR_UMA_CHAVE_FORTE", "CHANGE_ME", "COLE_SUA_CHAVE", "YOUR_SECRET_HERE" };
+var weakJwtExactValues = new[] { "chave_secreta", "secret", "development-only-secret", "changeme", "password" };
+var trimmedJwtKey = jwtKey.Trim();
+var isPlaceholderJwt = placeholderJwtFragments.Any(value => trimmedJwtKey.Contains(value, StringComparison.OrdinalIgnoreCase))
+    || weakJwtExactValues.Any(value => string.Equals(trimmedJwtKey, value, StringComparison.OrdinalIgnoreCase))
+    || trimmedJwtKey.Distinct().Count() < 8;
+if (isPlaceholderJwt)
 {
     throw new InvalidOperationException("JWT_SECRET is using a known placeholder or weak value. Configure a random secret.");
 }
