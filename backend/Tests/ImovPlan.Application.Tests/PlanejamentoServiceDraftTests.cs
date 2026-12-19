@@ -19,6 +19,62 @@ namespace ImovPlan.Application.Tests
     public class PlanejamentoServiceDraftTests
     {
         [Fact]
+        public async Task UpdateDraftAsync_SemParametros_DeveUsarFallbacksAlinhados()
+        {
+            var options = new DbContextOptionsBuilder<AppDbContext>()
+                .UseInMemoryDatabase(databaseName: Guid.NewGuid().ToString())
+                .Options;
+
+            using var context = new AppDbContext(options);
+            var planRepo = new PlanejamentoRepository(context);
+            var partRepo = new ParticipanteRepository(context);
+            var extraRepo = new AporteExtraRepository(context);
+            var histRepo = new HistoricoAporteRepository(context);
+            var gastoRepo = new GastoDetalhadoRepository(context);
+            var paramRepo = new Mock<IParametrosFinanceirosRepository>();
+            paramRepo.Setup(r => r.GetAtivoAsync()).ReturnsAsync((ParametrosFinanceiros)null!);
+            var simRepo = new Mock<IHistoricoSimulacaoRepository>().Object;
+
+            var planId = ObjectId.GenerateNewId().ToString();
+            var userId = ObjectId.GenerateNewId().ToString();
+            context.Planejamentos.Add(new Planejamento
+            {
+                Id = planId,
+                UsuarioId = userId,
+                NomePlano = "Plano"
+            });
+            await context.SaveChangesAsync();
+
+            var service = new PlanejamentoService(
+                planRepo,
+                partRepo,
+                extraRepo,
+                histRepo,
+                gastoRepo,
+                paramRepo.Object,
+                simRepo,
+                NullLogger<PlanejamentoService>.Instance
+            );
+
+            var draft = new PlanoDraftDto
+            {
+                Objetivo = new ObjetivoDraftDto
+                {
+                    ValorImovel = 500000m,
+                    PercentualEntrada = 20m,
+                    PercentualCustosExtras = 4m
+                }
+            };
+
+            Assert.True(await service.UpdateDraftAsync(planId, draft, userId));
+            var plano = await planRepo.GetByIdAsync(planId);
+            Assert.NotNull(plano?.CustosCompra);
+            Assert.Equal(10000m, plano!.CustosCompra!.CustoITBI);
+            Assert.Equal(5000m, plano.CustosCompra.CustoEscritura);
+            Assert.Equal(2500m, plano.CustosCompra.CustoRegistro);
+        }
+
+        [Fact]
         public async Task UpdateDraftAsync_WithExistingPlanAndPeople_SucceedsWithoutException()
         {
             var options = new DbContextOptionsBuilder<AppDbContext>()

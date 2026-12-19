@@ -34,7 +34,7 @@ export type SimInput = {
   taxaCdiAnual: number; // ex 13.65 (%)
   percentualCdi: number; // ex 100 (% do CDI que o investimento rende)
   aportesExtras: Aporte[]; // datados
-  prazoMaxMeses?: number; // limite p/ busca, default 600
+  prazoMaxMeses?: number; // referência frontend; o backend usa 360 como fallback
   respeitarPrazoMaximo?: boolean; // mantém o prazo informado na tabela mesmo após atingir a meta
   mesesExtrasAposMeta?: number; // default 6, usado só para exibição
   dataInicio?: Date;
@@ -698,7 +698,7 @@ export function simular(input: SimInput): SimResult {
   const faltava = Math.max(0, meta - input.valorJaGuardado);
   const taxaMes = taxaMensalEfetiva(taxaCdiEfetiva, input.percentualCdi);
   const padding = input.mesesExtrasAposMeta ?? 6;
-  const prazoOriginal = input.prazoMaxMeses ?? 600;
+  const prazoOriginal = input.prazoMaxMeses ?? 600; // referência frontend; não é o fallback do backend
   let prazoMax = prazoOriginal;
   let inicio: Date;
   if (typeof input.dataInicio === 'string' && input.dataInicio) {
@@ -806,7 +806,7 @@ export function simular(input: SimInput): SimResult {
     // O aporte regular rende a partir do dia 5 padrão (fator 25/30).
     // Aportes extras rendem a partir de sua data de crédito ((30 - dia)/30).
     // Retiradas são deduzidas da base de rendimento.
-    const diaReg = 5;
+    const diaReg = 5; // referência frontend; o backend usa o dia real de cada pessoa
     const fatorReg = Math.max(0, (30 - diaReg) / 30);
     const rendimentoAportesExtras = aportesExtrasValidos.reduce((s, e) => {
       const d = e.data ? Math.min(Math.max(1, parseInt(e.data.slice(8, 10), 10) || 15), 30) : 15;

@@ -61,6 +61,9 @@ namespace ImovPlan.Domain.Entities
         [BsonRepresentation(BsonType.Decimal128)]
         public decimal PercentualCdi { get; set; }
 
+        [BsonElement("tipoInvestimento")]
+        public string? TipoInvestimento { get; set; }
+
         // ── Outputs ──
 
         [BsonElement("mesesParaAtingir")]
@@ -97,6 +100,9 @@ namespace ImovPlan.Domain.Entities
         [BsonElement("participantesSnapshot")]
         public List<ParticipanteSnapshot> ParticipantesSnapshot { get; set; } = new();
 
+        [BsonElement("aportesExtrasSnapshot")]
+        public List<AporteExtraSnapshot> AportesExtrasSnapshot { get; set; } = new();
+
         [BsonElement("createdAt")]
         public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     }
@@ -124,5 +130,43 @@ namespace ImovPlan.Domain.Entities
         [BsonElement("sobraMensal")]
         [BsonRepresentation(BsonType.Decimal128)]
         public decimal SobraMensal { get; set; }
+
+        [BsonElement("diaAporte")]
+        public int? DiaAporte { get; set; }
+    }
+
+    [BsonIgnoreExtraElements]
+    public class AporteExtraSnapshot
+    {
+        [BsonElement("id")]
+        public string? Id { get; set; }
+
+        [BsonElement("data")]
+        public DateTime Data { get; set; }
+
+        [BsonElement("valor")]
+        [BsonRepresentation(BsonType.Decimal128)]
+        public decimal Valor { get; set; }
+
+        [BsonElement("origem")]
+        public string Origem { get; set; } = string.Empty;
+
+        [BsonElement("pessoaId")]
+        public string PessoaId { get; set; } = string.Empty;
+
+        [BsonElement("pessoaNome")]
+        public string PessoaNome { get; set; } = string.Empty;
+
+        [BsonElement("tipo")]
+        public string Tipo { get; set; } = "aporte";
+
+        [BsonElement("motivo")]
+        public string? Motivo { get; set; }
+
+        [BsonElement("revertido")]
+        public bool Revertido { get; set; }
+
+        [BsonElement("revertidoEm")]
+        public DateTime? RevertidoEm { get; set; }
     }
 }

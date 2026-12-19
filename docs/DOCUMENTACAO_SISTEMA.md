@@ -305,7 +305,9 @@ A tabela de cronograma financeiro é o componente central da experiência do usu
 O núcleo de inteligência financeira do sistema foi modelado em conformidade com as práticas do Sistema Financeiro Nacional (SFN) e a legislação tributária brasileira.
 
 ### 6.1 Meta de Aquisição e Custos Acessórios
-$$\text{Meta Total} = \text{Valor da Entrada} + \text{Custos Documentais}$$
+$$\text{Meta Total} = \text{Valor do Imóvel} \times \frac{\text{Percentual de Entrada} + \text{Percentual de Custos Extras}}{100}$$
+
+A meta usa o percentual de custos extras informado pelo usuário, limitado a 4%. O botão **Sugerir** apenas preenche esse percentual com uma estimativa: ITBI por cidade e custo de cartório por faixas; ele não altera a fórmula da meta nem soma campos documentais persistidos separadamente.
 
 $$\text{Valor da Entrada} = \text{Valor do Imóvel} \times \left(\frac{\% \text{ Entrada}}{100}\right)$$
 
@@ -339,6 +341,8 @@ $$\text{Imposto} = \text{Rendimento Bruto} \times \text{Alíquota}$$
 
 > *Nota: Investimentos classificados como LCI (Letra de Crédito Imobiliário) ou LCA possuem alíquota zero de Imposto de Renda.*
 
+Para a projeção, o IR é uma simplificação: a alíquota correspondente ao tempo desde o início do plano é aplicada ao rendimento do mês inteiro. Não há controle de lotes individuais de aporte.
+
 ### 6.3 Regra Pro-Rata Mensal de Rendimentos
 Para espelhar a realidade dos aportes ao longo do mês:
 1. O saldo de abertura do mês rende durante os **30 dias completos**.
@@ -362,7 +366,10 @@ Dado o principal financiado $PV$, a taxa mensal $i$ e o prazo $n$ meses:
 - **Amortização do Mês $k$**: $A_k = PMT - J_k$ *(crescente ao longo do tempo)*
 
 ### 6.5 Sugestões Automáticas via Busca Binária
-Quando a meta de entrada não é atingida dentro do prazo estipulado pelo usuário, o motor calcula automaticamente três cenários alternativos através de algoritmos de busca binária:
+
+**Não implementado na UI nesta versão.** O algoritmo de referência existe em `finance.ts`, mas não está exposto pela interface nem pelo backend. A documentação abaixo descreve o comportamento previsto, não o fluxo atual:
+
+Quando a meta de entrada não é atingida dentro do prazo estipulado pelo usuário, o motor deveria calcular três cenários alternativos através de algoritmos de busca binária:
 1. **Aumento de Aporte Necessário**: Valor adicional a ser poupado mensalmente para atingir a meta no prazo original.
 2. **Novo Prazo Necessário**: Quantidade de meses adicionais necessários mantendo a capacidade de poupança atual.
 3. **Adequação do Imóvel**: Valor máximo de imóvel compatível com o aporte e prazo definidos.

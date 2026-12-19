@@ -3,7 +3,7 @@ import { usePlanStore } from '@/store/usePlanStore';
 import { useSaveDraft, usePlanDraft, formatDraftPayload, formatarDataCheckpoint } from '@/hooks/usePlanDraft';
 import { useCalcularSimulacao, useUltimaSimulacao } from '@/hooks/useSimulacao';
 import { useDebouncedCallback } from 'use-debounce';
-import { calcularEvolucaoDiariaDoMes } from '@/lib/finance';
+import { calcularSaldoAtual } from '@/lib/saldoAtual';
 import { getBrasiliaToday, toLocalDateIso } from '@/utils/dates';
 
 
@@ -147,8 +147,8 @@ export function usePlanLogic() {
     // Create the SimInput payload based on current state to match backend expectations
     const payload = {
       objetivoId: idToUse,
-      taxaCDI: currentState.objetivo?.taxaCdiAnual ?? 10.5,
-      percentualCdi: currentState.objetivo?.percentualCdi ?? 100,
+      taxaCDI: Number(currentState.objetivo?.taxaCdiAnual) > 0 ? Number(currentState.objetivo?.taxaCdiAnual) : undefined,
+      percentualCdi: Number(currentState.objetivo?.percentualCdi) > 0 ? Number(currentState.objetivo?.percentualCdi) : undefined,
       valorImovel: currentState.objetivo?.valorImovel,
       percentualEntrada: currentState.objetivo?.percentualEntrada,
       percentualCustosExtras: currentState.objetivo?.percentualCustosExtras,
@@ -209,221 +209,22 @@ export function usePlanLogic() {
     return await saveDraftCore(normalizedPatch);
   };
 
-  // Calcula o progresso atual com base no saldo do dia de hoje (evolução diária) ou meses concluídos
   const { progressoAtual, progressoAtualPorPessoa } = useMemo(() => {
-    let pAtual = Number(state.objetivo?.valorJaGuardado || 0);
-    const pPorPessoa: Record<string, number> = {};
-    const taxaCdiAnual = Number(simulacaoData?.taxaCdiAnual ?? state.objetivo?.taxaCdiAnual ?? 10.5);
-    const tipoInvestimento = state.objetivo?.tipoInvestimento ?? "cdb_100";
-    
-    const { ano: hojeAno, mes: hojeMes, dia: diaHoje } = getBrasiliaToday();
-
-    // 1. Saldo base de cada participante informado diretamente no cadastro/plano
-    state.pessoas.forEach(p => {
-      const valorBase = Number(p.valorAtual ?? p.valorInicial ?? 0);
-      pPorPessoa[p.id] = valorBase;
+    const saldoAtual = calcularSaldoAtual({
+      result: simulacaoData ?? null,
+      pessoas: state.pessoas,
+      extras: state.aportesExtras,
+      tipoInvestimento: state.objetivo?.tipoInvestimento ?? "cdb_100",
+      mesesConcluidos: state.mesesConcluidos,
+      hoje: getBrasiliaToday(),
+      diaAportePadrao: state.diaDoAporte,
+      diasDoAportePorMes: state.diasDoAportePorMes,
+      valorJaGuardado: state.objetivo?.valorJaGuardado,
     });
-
-    if (state.pessoas.length === 1 && (!pPorPessoa[state.pessoas[0].id] || pPorPessoa[state.pessoas[0].id] === 0) && Number(state.objetivo?.valorJaGuardado || 0) > 0) {
-      pPorPessoa[state.pessoas[0].id] = Number(state.objetivo?.valorJaGuardado || 0);
-    }
-
-    const somaPessoasGuardado = state.pessoas.reduce(
-      (acc, p) => acc + Number(pPorPessoa[p.id] || 0),
-      0
-    );
-    if (somaPessoasGuardado > 0) {
-      pAtual = Math.max(pAtual, somaPessoasGuardado);
-    }
-
-    let rowMesAtual: any = null;
-    let aposUltimoMes = false;
-
-    // Sincroniza com a evolução diária do mês em andamento para refletir exatamente o saldo do dia atual (ex: dia 16).
-    // IMPORTANTE: detalhesMensais[0] é sempre o Mês 0 ("Início", marco zero sem aportes regulares).
-    // Os meses em andamento de acumulação e aportes são sempre meses de evolução com mes >= 1.
-    const mesesEvolucao = (simulacaoData?.detalhesMensais || []).filter((r: any) => r.mes > 0);
-
-    if (mesesEvolucao.length > 0) {
-      // 1. Tenta localizar pelo mês do calendário oficial de Brasília (evita divergência de fuso horário)
-      rowMesAtual = mesesEvolucao.find((r: any) => {
-        if (!r.dataReferencia) return false;
-        const match = String(r.dataReferencia).match(/^(\d{4})-(\d{2})/);
-        if (match) {
-          const refAno = parseInt(match[1], 10);
-          const refMes = parseInt(match[2], 10);
-          return refAno === hojeAno && refMes === hojeMes;
-        }
-        return false;
-      });
-
-      // 2. Se não casar por calendário, verifica se hoje é antes do primeiro mês, após o último mês, ou seleciona o mês em andamento
-      if (!rowMesAtual) {
-        const primeiroMes = mesesEvolucao[0];
-        const matchPrim = String(primeiroMes?.dataReferencia || "").match(/^(\d{4})-(\d{2})/);
-        let antesDoInicio = false;
-        if (matchPrim) {
-          const pAno = parseInt(matchPrim[1], 10);
-          const pMes = parseInt(matchPrim[2], 10);
-          if (hojeAno < pAno || (hojeAno === pAno && hojeMes < pMes)) {
-            antesDoInicio = true;
-          }
-        }
-
-        const ultimoMesRow = mesesEvolucao[mesesEvolucao.length - 1];
-        const matchUlt = String(ultimoMesRow?.dataReferencia || "").match(/^(\d{4})-(\d{2})/);
-        if (matchUlt) {
-          const uAno = parseInt(matchUlt[1], 10);
-          const uMes = parseInt(matchUlt[2], 10);
-          if (hojeAno > uAno || (hojeAno === uAno && hojeMes > uMes)) {
-            aposUltimoMes = true;
-          }
-        }
-
-        if (!antesDoInicio) {
-          if (aposUltimoMes) {
-            rowMesAtual = ultimoMesRow;
-          } else if (state.mesesConcluidos.length === 0) {
-            rowMesAtual = mesesEvolucao[0];
-          } else {
-            const proxMes = Math.max(...state.mesesConcluidos) + 1;
-            rowMesAtual = mesesEvolucao.find((r: any) => r.mes === proxMes) || ultimoMesRow;
-          }
-        }
-      }
-    }
-
-    if (aposUltimoMes && rowMesAtual) {
-      pAtual = Number(rowMesAtual.totalAcumulado ?? pAtual);
-      const ultParts = rowMesAtual.participantes || [];
-      state.pessoas.forEach((p, idx) => {
-        let part = ultParts.find((item: any) => (item.participanteId || item.id) === p.id);
-        if (!part && p.nome) {
-          part = ultParts.find((item: any) => item.nome && item.nome.trim().toLowerCase() === p.nome.trim().toLowerCase());
-        }
-        if (!part && ultParts.length === 1 && state.pessoas.length === 1) {
-          part = ultParts[0];
-        }
-        if (!part && ultParts[idx]) {
-          part = ultParts[idx];
-        }
-        if (part && part.saldo !== undefined && part.saldo !== null) {
-          pPorPessoa[p.id] = Number(part.saldo);
-        }
-      });
-    } else if (rowMesAtual) {
-      const prevRow = simulacaoData?.detalhesMensais?.find((x: any) => x.mes === rowMesAtual.mes - 1);
-      const saldoInicialMes = (prevRow && prevRow.totalAcumulado !== undefined && prevRow.totalAcumulado !== null)
-        ? Number(prevRow.totalAcumulado)
-        : (Number(simulacaoData?.valorJaGuardado ?? state.objetivo?.valorJaGuardado ?? somaPessoasGuardado) || 0);
-
-      const prevParts = prevRow?.participantes || [];
-      const saldosIniciaisPorPessoa: Record<string, number> = {};
-      state.pessoas.forEach((p, idx) => {
-        let prevPart = prevParts.find((part: any) => (part.participanteId || part.id) === p.id);
-        if (!prevPart && p.nome) {
-          prevPart = prevParts.find((part: any) => part.nome && part.nome.trim().toLowerCase() === p.nome.trim().toLowerCase());
-        }
-        if (!prevPart && prevParts.length === 1 && state.pessoas.length === 1) {
-          prevPart = prevParts[0];
-        }
-        if (!prevPart && prevParts[idx]) {
-          prevPart = prevParts[idx];
-        }
-
-        const saldoPart = (prevPart && prevPart.saldo !== undefined && prevPart.saldo !== null)
-          ? Number(prevPart.saldo)
-          : Number(p.valorInicial ?? p.valorAtual ?? 0);
-        saldosIniciaisPorPessoa[p.id] = saldoPart;
-      });
-
-      const rowExtras = (state.aportesExtras || []).filter(e => {
-        if (!e?.data || !rowMesAtual.dataReferencia) return false;
-        try {
-          const extraMatch = String(e.data).match(/^(\d{4})-(\d{2})/);
-          const rowMatch = String(rowMesAtual.dataReferencia).match(/^(\d{4})-(\d{2})/);
-          if (extraMatch && rowMatch) {
-            return extraMatch[1] === rowMatch[1] && extraMatch[2] === rowMatch[2];
-          }
-          return e.data.startsWith(rowMesAtual.dataReferencia.split("T")[0]);
-        } catch {
-          return false;
-        }
-      });
-
-      const diaAporteConfig = state.diasDoAportePorMes?.[rowMesAtual.mes] ?? state.diaDoAporte ?? 5;
-
-      const partRows = rowMesAtual.participantes || [];
-      const aportesParticipantes = state.pessoas.map((p, idx) => {
-        let partRow = partRows.find((part: any) => (part.participanteId || part.id) === p.id);
-        if (!partRow && p.nome) {
-          partRow = partRows.find((part: any) => part.nome && part.nome.trim().toLowerCase() === p.nome.trim().toLowerCase());
-        }
-        if (!partRow && partRows.length === 1 && state.pessoas.length === 1) {
-          partRow = partRows[0];
-        }
-        if (!partRow && partRows[idx]) {
-          partRow = partRows[idx];
-        }
-
-        const valorAporte = partRow ? Number(partRow.aporteMensal || 0) : Number(p.aporte_mensal || 0);
-        const diaPessoa = p.diaAporte ?? diaAporteConfig;
-        return {
-          pessoaId: p.id,
-          pessoaNome: p.nome,
-          valor: valorAporte,
-          diaAporte: diaPessoa,
-        };
-      });
-
-      const evolucaoMes = calcularEvolucaoDiariaDoMes({
-        dataReferencia: rowMesAtual.dataReferencia,
-        saldoInicialMes,
-        saldosIniciaisPorPessoa,
-        aporteRegular: Number(rowMesAtual.aporteMensal || 0),
-        diaAporteRegular: diaAporteConfig,
-        aportesParticipantes,
-        aportesExtras: rowExtras,
-        taxaCdiAnual,
-        tipoInvestimento,
-        mesSimulacao: rowMesAtual.mes,
-        percentualCdi: simulacaoData?.percentualCdi ?? state.objetivo?.percentualCdi,
-      });
-
-      // Seleciona o dia correspondente a hoje (ex: dia 16)
-      const diaCorrespondente = evolucaoMes.dias.find(d => d.dia === diaHoje) || evolucaoMes.dias[evolucaoMes.dias.length - 1];
-
-      if (diaCorrespondente && diaCorrespondente.saldoFinal >= 0) {
-        pAtual = diaCorrespondente.saldoFinal;
-
-        if (diaCorrespondente.saldoPorPessoa) {
-          state.pessoas.forEach(p => {
-            if (diaCorrespondente.saldoPorPessoa && diaCorrespondente.saldoPorPessoa[p.id] !== undefined) {
-              pPorPessoa[p.id] = Number(diaCorrespondente.saldoPorPessoa[p.id].toFixed(2));
-            }
-          });
-        }
-      }
-    }
-
-    // Se houver meses marcados manualmente como concluídos iguais ou posteriores ao mês atual em andamento, prevalece o fechamento do último mês concluído
-    if (state.mesesConcluidos.length > 0 && simulacaoData?.detalhesMensais) {
-      const ultimoMes = Math.max(...state.mesesConcluidos);
-      if (!rowMesAtual || ultimoMes >= rowMesAtual.mes) {
-        const row = simulacaoData.detalhesMensais.find((r: any) => r.mes === ultimoMes);
-        if (row && row.totalAcumulado !== undefined && row.totalAcumulado !== null) {
-          pAtual = Number(row.totalAcumulado);
-          (row.participantes || []).forEach((p: any) => {
-            const pid = p.participanteId || p.id;
-            if (pid && p.saldo !== undefined && p.saldo !== null) {
-              pPorPessoa[pid] = Number(p.saldo);
-            }
-          });
-        }
-      }
-    }
-
-    return { progressoAtual: pAtual, progressoAtualPorPessoa: pPorPessoa };
+    return {
+      progressoAtual: saldoAtual.saldoTotal,
+      progressoAtualPorPessoa: saldoAtual.saldoPorPessoa,
+    };
   }, [state.objetivo, state.pessoas, state.mesesConcluidos, state.aportesExtras, state.diasDoAportePorMes, state.diaDoAporte, simulacaoData]);
 
   return {

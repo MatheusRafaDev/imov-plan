@@ -25,6 +25,14 @@ namespace ImovPlan.Domain.Entities
         [BsonRepresentation(BsonType.Decimal128)]
         public decimal TaxaCdiAnualPadrao { get; set; } = 10.5m;
 
+        [BsonElement("taxaSelicAnualPadrao")]
+        [BsonRepresentation(BsonType.Decimal128)]
+        public decimal TaxaSelicAnualPadrao { get; set; } = 13.75m;
+
+        [BsonElement("taxaTrMensalPoupanca")]
+        [BsonRepresentation(BsonType.Decimal128)]
+        public decimal TaxaTrMensalPoupanca { get; set; } = 0m;
+
         [BsonElement("percentualCdiPadrao")]
         [BsonRepresentation(BsonType.Decimal128)]
         public decimal PercentualCdiPadrao { get; set; } = 100m;

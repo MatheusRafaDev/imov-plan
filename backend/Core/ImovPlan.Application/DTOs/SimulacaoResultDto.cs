@@ -18,6 +18,7 @@ namespace ImovPlan.Application.DTOs
         public decimal AporteMensalTotal { get; set; }
         public decimal TaxaCdiAnual { get; set; }
         public decimal PercentualCdi { get; set; }
+        public string? TipoInvestimento { get; set; }
 
         // Outputs
         public int MesesParaAtingir { get; set; }
@@ -32,6 +33,7 @@ namespace ImovPlan.Application.DTOs
         // Evolução mensal
         public List<DetalheMensalDto> DetalhesMensais { get; set; } = new();
         public List<ParticipanteSnapshotDto> ParticipantesSnapshot { get; set; } = new();
+        public List<AporteExtraSnapshotDto> AportesExtrasSnapshot { get; set; } = new();
     }
 
     public class DetalheMensalDto
@@ -65,5 +67,20 @@ namespace ImovPlan.Application.DTOs
         public decimal AporteMensal { get; set; }
         public decimal ValorInicial { get; set; }
         public decimal SobraMensal { get; set; }
+        public int? DiaAporte { get; set; }
+    }
+
+    public class AporteExtraSnapshotDto
+    {
+        public string? Id { get; set; }
+        public DateTime Data { get; set; }
+        public decimal Valor { get; set; }
+        public string Origem { get; set; } = string.Empty;
+        public string PessoaId { get; set; } = string.Empty;
+        public string PessoaNome { get; set; } = string.Empty;
+        public string Tipo { get; set; } = "aporte";
+        public string? Motivo { get; set; }
+        public bool Revertido { get; set; }
+        public DateTime? RevertidoEm { get; set; }
     }
 }

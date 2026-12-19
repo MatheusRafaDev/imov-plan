@@ -96,14 +96,17 @@ namespace ImovPlan.Domain.Entities
         public decimal ValorEntrada { get; set; }
 
         [BsonElement("custoITBI")]
+        [BsonIgnore]
         [BsonRepresentation(BsonType.Decimal128)]
         public decimal CustoITBI { get; set; }
 
         [BsonElement("custoEscritura")]
+        [BsonIgnore]
         [BsonRepresentation(BsonType.Decimal128)]
         public decimal CustoEscritura { get; set; }
 
         [BsonElement("custoRegistro")]
+        [BsonIgnore]
         [BsonRepresentation(BsonType.Decimal128)]
         public decimal CustoRegistro { get; set; }
 

@@ -181,6 +181,7 @@ namespace ImovPlan.API.Controllers
                 AporteMensalTotal = h.AporteMensalTotal,
                 TaxaCdiAnual = h.TaxaCdiAnual,
                 PercentualCdi = h.PercentualCdi,
+                TipoInvestimento = h.TipoInvestimento,
                 MesesParaAtingir = h.MesesParaAtingir,
                 DataPrevistaAlvo = h.DataPrevistaAlvo,
                 TotalInvestido = h.TotalInvestido,
@@ -217,7 +218,21 @@ namespace ImovPlan.API.Controllers
                     AporteMensal = p.AporteMensal,
                     ValorInicial = p.ValorInicial,
                     SobraMensal = p.SobraMensal,
+                    DiaAporte = p.DiaAporte,
                 }).ToList() ?? new List<ParticipanteSnapshotDto>(),
+                AportesExtrasSnapshot = h.AportesExtrasSnapshot?.Select(a => new AporteExtraSnapshotDto
+                {
+                    Id = a.Id,
+                    Data = a.Data,
+                    Valor = a.Valor,
+                    Origem = a.Origem,
+                    PessoaId = a.PessoaId,
+                    PessoaNome = a.PessoaNome,
+                    Tipo = a.Tipo,
+                    Motivo = a.Motivo,
+                    Revertido = a.Revertido,
+                    RevertidoEm = a.RevertidoEm,
+                }).ToList() ?? new List<AporteExtraSnapshotDto>(),
             };
         }
     }

@@ -214,8 +214,8 @@ namespace ImovPlan.Application.Services
                     var parametros = await _parametrosRepo.GetAtivoAsync();
                     var valorEntrada = o.ValorImovel * o.PercentualEntrada / 100m;
                     var custoITBI = o.ValorImovel * (parametros?.CustoItbiPadrao ?? 0.02m);
-                    var custoEscritura = o.ValorImovel * (parametros?.CustoEscrituraPadrao ?? 0.015m);
-                    var custoRegistro = o.ValorImovel * (parametros?.CustoRegistroPadrao ?? 0.015m);
+                    var custoEscritura = o.ValorImovel * (parametros?.CustoEscrituraPadrao ?? 0.01m);
+                    var custoRegistro = o.ValorImovel * (parametros?.CustoRegistroPadrao ?? 0.005m);
                     var totalNecessario = valorEntrada + (o.ValorImovel * o.PercentualCustosExtras / 100m);
 
                     if (existingPlanejamento.CustosCompra != null)

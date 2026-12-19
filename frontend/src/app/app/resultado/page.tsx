@@ -123,6 +123,9 @@ export default function ResultadoPage() {
           <p className="text-muted-foreground text-sm">
             O resultado de tudo o que você preencheu nas etapas anteriores.
           </p>
+          <p className="text-muted-foreground text-xs mt-2">
+            Simplificação de IR: a alíquota regressiva correspondente ao tempo desde o início do plano é aplicada ao rendimento mensal inteiro, sem controle de lotes individuais.
+          </p>
         </div>
         <div className="shrink-0 flex items-center">
           <ExportPlanDropdown label="Baixar Planilha" size="default" />

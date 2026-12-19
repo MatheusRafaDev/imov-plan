@@ -17,7 +17,8 @@ namespace ImovPlan.Application.DTOs
         public Dictionary<int, decimal>? AportesRegularesEditados { get; set; }
         public Dictionary<string, Dictionary<int, decimal>>? AportesRegularesEditadosPorPessoa { get; set; }
         public decimal TaxaCDI { get; set; }
-        public decimal PercentualCdi { get; set; } = 100m;
+        // Zero representa "nÃ£o informado" e permite aplicar a taxa do tipo de investimento.
+        public decimal PercentualCdi { get; set; }
         public string Cenario { get; set; } = "realista"; // "pessimista", "realista", "otimista"
     }
 

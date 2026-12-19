@@ -1,4 +1,5 @@
 import api from "@/lib/api";
+import type { Aporte } from "@/lib/finance";
 
 export interface BackendSimulacaoResult {
   id: string;
@@ -12,6 +13,7 @@ export interface BackendSimulacaoResult {
   aporteMensalTotal: number;
   taxaCdiAnual: number;
   percentualCdi: number;
+  tipoInvestimento?: string;
   mesesParaAtingir: number;
   dataPrevistaAlvo: string;
   totalInvestido: number;
@@ -22,6 +24,7 @@ export interface BackendSimulacaoResult {
   falta: number;
   detalhesMensais: BackendDetalheMensal[];
   participantesSnapshot: BackendParticipanteSnapshot[];
+  aportesExtrasSnapshot?: Aporte[];
 }
 
 export interface BackendEvolucaoMensalParticipante {
@@ -52,6 +55,7 @@ export interface BackendParticipanteSnapshot {
   aporteMensal: number;
   valorInicial: number;
   sobraMensal: number;
+  diaAporte?: number;
 }
 
 export interface SimulacaoRequestPayload {

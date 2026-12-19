@@ -6,6 +6,7 @@ import { usePlanLogic } from "./usePlanLogic";
 import { formatarDataCheckpoint } from "./usePlanDraft";
 import { usePlanStore } from "@/store/usePlanStore";
 import api from "@/lib/api";
+import { extractSaldoAtual } from "@/utils/simulacaoSelectors";
 
 vi.mock("@/lib/api", () => ({
   default: {
@@ -186,6 +187,16 @@ describe("usePlanLogic - progressoAtual, salvamento e integração", () => {
     expect(result.current.progressoAtual).toBeLessThanOrEqual(45920);
     expect(result.current.progressoAtualPorPessoa["part1"]).toBeGreaterThan(25000);
     expect(result.current.progressoAtualPorPessoa["part2"]).toBeGreaterThan(17500);
+
+    const estado = usePlanStore.getState();
+    const saldoLista = extractSaldoAtual(
+      mockSim as any,
+      estado.pessoas,
+      estado.aportesExtras,
+      estado.objetivo?.tipoInvestimento,
+      estado.mesesConcluidos
+    );
+    expect(result.current.progressoAtual).toBe(saldoLista);
   });
 
   it("deve usar o último mês da simulação quando hoje é posterior ao fim do plano sem meses concluídos", () => {

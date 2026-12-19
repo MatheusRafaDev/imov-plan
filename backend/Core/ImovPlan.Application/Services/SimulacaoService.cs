@@ -36,7 +36,14 @@ namespace ImovPlan.Application.Services
             int stepAtual = 0)
         {
             var parametros = await _parametrosRepo.GetAtivoAsync();
-            var percentualCdi = request.PercentualCdi > 0 ? request.PercentualCdi : planejamento.PercentualCdi ?? parametros.PercentualCdiPadrao;
+            var tipoInv = (request.TipoInvestimento ?? planejamento.TipoInvestimento ?? string.Empty).Trim().ToLowerInvariant();
+            var percentualDoTipo = parametros.Investimentos?
+                .FirstOrDefault(i => string.Equals(i.Tipo, tipoInv, StringComparison.OrdinalIgnoreCase))?.PercentualCdi;
+            var percentualCdi = request.PercentualCdi > 0
+                ? request.PercentualCdi
+                : planejamento.PercentualCdi.GetValueOrDefault() > 0
+                    ? planejamento.PercentualCdi!.Value
+                    : percentualDoTipo.GetValueOrDefault() > 0 ? percentualDoTipo!.Value : parametros.PercentualCdiPadrao;
 
             decimal cenarioDelta = (request.Cenario?.ToLowerInvariant()) switch
             {
@@ -44,10 +51,13 @@ namespace ImovPlan.Application.Services
                 "otimista" => 2.0m,
                 _ => 0m
             };
-            var taxaCdiEfetiva = Math.Max(0m, request.TaxaCDI + cenarioDelta);
+            var taxaCdiBase = request.TaxaCDI > 0 ? request.TaxaCDI : parametros.TaxaCdiAnualPadrao;
+            var taxaCdiEfetiva = Math.Max(0m, taxaCdiBase + cenarioDelta);
 
             var taxaAnualEfetiva = (taxaCdiEfetiva / 100m) * (percentualCdi / 100m);
-            var taxaMensal = (decimal)(Math.Pow((double)(1 + taxaAnualEfetiva), 1.0 / 12.0) - 1);
+            var taxaMensal = tipoInv == "poupanca"
+                ? CalcularTaxaMensalPoupanca(parametros, taxaCdiEfetiva)
+                : (decimal)(Math.Pow((double)(1 + taxaAnualEfetiva), 1.0 / 12.0) - 1);
 
             // Fetch participants ensuring they belong to this planejamento (prevents IDOR)
             var participantesDb = new Dictionary<string, Participante>();
@@ -84,6 +94,8 @@ namespace ImovPlan.Application.Services
             }
 
             var aportesMensaisRequest = request.AportesMensais ?? new List<AporteMensalDto>();
+            var dataInicio = planejamento.DataInicio ?? DateTime.UtcNow;
+            var checkpoints = new Dictionary<string, (int Mes, decimal Valor)>();
 
             // Mapeamento bidirecional entre o ID enviado no request (ex: 'p1' ou ObjectId) e o ID real do banco
             // Sem mutar as entidades Participante recuperadas do repositório.
@@ -115,7 +127,22 @@ namespace ImovPlan.Application.Services
                 {
                     if (aporte.ValorAtual.HasValue)
                     {
-                        saldosIndividuais[realDbId] = aporte.ValorAtual.Value;
+                        if (DateTime.TryParse(aporte.DataValorAtual, out var dataCheckpoint))
+                        {
+                            var mesCheckpoint = (dataCheckpoint.Year - dataInicio.Year) * 12 + dataCheckpoint.Month - dataInicio.Month;
+                            if (mesCheckpoint >= 0)
+                            {
+                                checkpoints[realDbId] = (mesCheckpoint, aporte.ValorAtual.Value);
+                                // Um checkpoint futuro nÃ£o pode contaminar o saldo de origem.
+                                if (mesCheckpoint > 0)
+                                    saldosIndividuais[realDbId] = participantesDb[realDbId].PatrimonioInicial?.Valor ?? 0m;
+                            }
+                        }
+                        else
+                        {
+                            // Compatibilidade com clientes antigos, que ainda nÃ£o enviam a data.
+                            saldosIndividuais[realDbId] = aporte.ValorAtual.Value;
+                        }
                     }
                     if (aporte.Valor > 0)
                     {
@@ -130,13 +157,28 @@ namespace ImovPlan.Application.Services
 
             var resultado = new SimulacaoResultado();
             var meses = 0;
-            var dataInicio = planejamento.DataInicio ?? DateTime.UtcNow;
             var dataReferencia = dataInicio;
 
             var saldoInicialTotal = saldosIndividuais.Values.Sum();
             var saldoConjunto = request.ValorJaGuardado.HasValue && request.ValorJaGuardado.Value >= 0m
                 ? request.ValorJaGuardado.Value
                 : (saldoInicialTotal > 0 ? saldoInicialTotal : (planejamento.ValorJaGuardado ?? 0m));
+
+            // O total exibido nunca pode divergir da soma por participante. Rateia um
+            // saldo global informado entre os participantes, inclusive se todos comeÃ§am zerados.
+            if (participantesDb.Count > 0 && saldoConjunto != saldoInicialTotal)
+            {
+                if (saldoInicialTotal > 0)
+                {
+                    foreach (var pid in participantesDb.Keys.ToList())
+                        saldosIndividuais[pid] *= saldoConjunto / saldoInicialTotal;
+                }
+                else
+                {
+                    var parcela = saldoConjunto / participantesDb.Count;
+                    foreach (var pid in participantesDb.Keys.ToList()) saldosIndividuais[pid] = parcela;
+                }
+            }
 
             var valorJaGuardado = saldoConjunto;
             var totalInvestido = saldoConjunto;
@@ -166,7 +208,7 @@ namespace ImovPlan.Application.Services
             var retiradaEfetivaMes0 = Math.Min(extrasMes0Retiradas, Math.Max(0m, saldoAntesRetiradaMes0));
             saldoConjunto = Math.Max(0m, saldoAntesRetiradaMes0 - retiradaEfetivaMes0);
             totalInvestido += extrasMes0Aportes - retiradaEfetivaMes0;
-            totalRetiradoAcumulado += extrasMes0Retiradas;
+            totalRetiradoAcumulado += retiradaEfetivaMes0;
 
             // Classificação de extras e retiradas do Mês 0 por pessoa vs globais
             var extrasMes0PorPessoa = new Dictionary<string, decimal>();
@@ -233,6 +275,16 @@ namespace ImovPlan.Application.Services
                 });
             }
 
+            foreach (var checkpoint in checkpoints.Where(c => c.Value.Mes == 0))
+            {
+                var delta = checkpoint.Value.Valor - saldosIndividuais[checkpoint.Key];
+                saldosIndividuais[checkpoint.Key] = checkpoint.Value.Valor;
+                totalInvestido += delta;
+            }
+            saldoConjunto = saldosIndividuais.Values.Sum();
+            foreach (var parte in partesMes0)
+                parte.Saldo = saldosIndividuais[parte.ParticipanteId];
+
             resultado.DetalhesMensais.Add(new DetalheMensal
             {
                 Mes = 0,
@@ -258,7 +310,6 @@ namespace ImovPlan.Application.Services
                     : Math.Min(limiteMeses, horizonteAposMeta);
             }
 
-            var tipoInv = (planejamento.TipoInvestimento ?? string.Empty).Trim().ToLowerInvariant();
             var isIsentoIr = tipoInv == "lci_lca" || tipoInv == "poupanca";
 
             while (meses < limiteMeses)
@@ -396,7 +447,7 @@ namespace ImovPlan.Application.Services
                 var retiradaEfetiva = Math.Min(totalRetiradasMes, Math.Max(0m, saldoAntesRetirada));
                 var novoSaldoConjunto = Math.Max(0m, saldoAntesRetirada - retiradaEfetiva);
                 totalInvestido += (aporteRegularGlobal + totalExtrasMes - retiradaEfetiva);
-                totalRetiradoAcumulado += totalRetiradasMes;
+                totalRetiradoAcumulado += retiradaEfetiva;
 
                 // Rendimento e retiradas por Pessoa
                 var evolucoesIndividuais = new List<EvolucaoMensalParticipante>();
@@ -438,6 +489,18 @@ namespace ImovPlan.Application.Services
                         Saldo = novoSaldoPessoa
                     });
                 }
+
+                // Checkpoints sÃ£o um fechamento informado pelo usuÃ¡rio: preservam os
+                // meses anteriores e substituem somente o saldo daquele participante.
+                foreach (var checkpoint in checkpoints.Where(c => c.Value.Mes == meses))
+                {
+                    var delta = checkpoint.Value.Valor - saldosIndividuais[checkpoint.Key];
+                    saldosIndividuais[checkpoint.Key] = checkpoint.Value.Valor;
+                    totalInvestido += delta;
+                }
+                novoSaldoConjunto = saldosIndividuais.Values.Sum();
+                foreach (var evolucao in evolucoesIndividuais)
+                    evolucao.Saldo = saldosIndividuais[evolucao.ParticipanteId];
 
                 resultado.DetalhesMensais.Add(new DetalheMensal
                 {
@@ -497,6 +560,7 @@ namespace ImovPlan.Application.Services
                         AporteMensal = aporte?.Valor ?? aportesSnapshotPorPessoa.GetValueOrDefault(pid, participante.AporteMensal),
                         ValorInicial = saldosBaseSimulacao.GetValueOrDefault(participante.Id),
                         SobraMensal = participante.SobraMensal,
+                        DiaAporte = participante.DiaAporte,
                     });
                 }
 
@@ -514,6 +578,22 @@ namespace ImovPlan.Application.Services
                     AporteMensalTotal = totalAporteMensal,
                     TaxaCdiAnual = taxaCdiEfetiva,
                     PercentualCdi = percentualCdi,
+                    TipoInvestimento = tipoInv,
+                    AportesExtrasSnapshot = (request.AportesExtras ?? new List<AporteExtraDto>())
+                        .Select(a => new AporteExtraSnapshot
+                        {
+                            Id = a.Id,
+                            Data = a.Data,
+                            Valor = a.Valor,
+                            Origem = a.Origem,
+                            PessoaId = a.PessoaId,
+                            PessoaNome = a.PessoaNome,
+                            Tipo = a.Tipo,
+                            Motivo = a.Motivo,
+                            Revertido = a.Revertido,
+                            RevertidoEm = a.RevertidoEm,
+                        })
+                        .ToList(),
                     // Outputs
                     MesesParaAtingir = resultado.MesesParaAtingir,
                     DataPrevistaAlvo = resultado.DataPrevistaAlvo,
@@ -568,6 +648,18 @@ namespace ImovPlan.Application.Services
                 .OrderBy(a => a.AteDias ?? int.MaxValue)
                 .FirstOrDefault(a => a.AteDias == null || dias <= a.AteDias)?.Aliquota ?? 0.15m;
             return rendimento * aliquota;
+        }
+
+        private static decimal CalcularTaxaMensalPoupanca(ParametrosFinanceiros parametros, decimal taxaCdiEfetiva)
+        {
+            // TODO: substituir o fallback por uma leitura atual da Selic quando o provider
+            // estiver disponível; enquanto isso, preserva a aproximação legada baseada no CDI.
+            var selic = parametros.TaxaSelicAnualPadrao > 0 ? parametros.TaxaSelicAnualPadrao : taxaCdiEfetiva;
+            if (selic > 8.5m)
+                return 0.005m + Math.Max(0m, parametros.TaxaTrMensalPoupanca);
+
+            var anual = (selic / 100m) * 0.70m;
+            return (decimal)(Math.Pow((double)(1 + anual), 1.0 / 12.0) - 1);
         }
 
         public decimal AplicarJurosCompostos(decimal capital, decimal taxaMensal, int meses)

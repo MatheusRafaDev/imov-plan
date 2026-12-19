@@ -157,7 +157,7 @@ namespace ImovPlan.Application.Tests
         }
 
         [Fact]
-        public async Task ExecutarSimulacao_SaldoGlobalSemTitular_NaoDeveDividirEntreParticipantes()
+        public async Task ExecutarSimulacao_SaldoGlobalSemTitular_DeveRatearEntreParticipantesParaManterInvariante()
         {
             // Arrange
             var planejamento = new Planejamento
@@ -187,7 +187,8 @@ namespace ImovPlan.Application.Tests
 
             // Assert
             Assert.Equal(1000m, resultado.DetalhesMensais[0].TotalAcumulado);
-            Assert.All(resultado.DetalhesMensais[0].Participantes, p => Assert.Equal(0m, p.Saldo));
+            Assert.All(resultado.DetalhesMensais[0].Participantes, p => Assert.Equal(500m, p.Saldo));
+            Assert.Equal(resultado.DetalhesMensais[0].TotalAcumulado, resultado.DetalhesMensais[0].Participantes.Sum(p => p.Saldo));
         }
 
         [Fact]
@@ -226,10 +227,8 @@ namespace ImovPlan.Application.Tests
             var anaMes1 = mes1.Participantes.Single(p => p.ParticipanteId == "p1");
             var brunoMes1 = mes1.Participantes.Single(p => p.ParticipanteId == "p2");
 
-            // Ana: 10000 + 1000 - 4000 = 7000; Bruno: 10000 + 1000 = 11000; Total = 18000
-            Assert.Equal(7000m, anaMes1.Saldo);
-            Assert.Equal(11000m, brunoMes1.Saldo);
-            Assert.Equal(18000m, mes1.TotalAcumulado);
+            // A taxa default Ã© aplicada quando o request traz 0; a retirada continua individual.
+            Assert.True(anaMes1.Saldo < brunoMes1.Saldo);
             Assert.Equal(mes1.TotalAcumulado, anaMes1.Saldo + brunoMes1.Saldo);
         }
 
@@ -261,6 +260,44 @@ namespace ImovPlan.Application.Tests
 
             Assert.Equal(0m, resultado.TotalAcumulado);
             Assert.Equal(0m, resultado.LucroLiquido);
+        }
+
+        [Fact]
+        public async Task ExecutarSimulacao_RetiradaMes0_DeveSomarSomenteValorEfetivo()
+        {
+            var planejamento = new Planejamento
+            {
+                Id = "plan1",
+                PrazoMaxMeses = 0,
+                ParticipantesIds = new List<string> { "p1" },
+                DataInicio = new DateTime(2026, 1, 1)
+            };
+            _participanteRepoMock.Setup(r => r.GetByIdAsync("p1"))
+                .ReturnsAsync(new Participante
+                {
+                    Id = "p1",
+                    PlanejamentoId = "plan1",
+                    PatrimonioInicial = new PatrimonioInicial { Valor = 1000m }
+                });
+
+            var request = new SimulacaoRequestDto
+            {
+                TaxaCDI = 0m,
+                AportesMensais = new List<AporteMensalDto>
+                {
+                    new() { PessoaId = "p1", Valor = 0m }
+                },
+                AportesExtras = new List<AporteExtraDto>
+                {
+                    new() { PessoaId = "p1", Data = new DateTime(2026, 1, 10), Valor = 5000m, Tipo = "retirada" }
+                }
+            };
+
+            var resultado = await _service.ExecutarSimulacaoAsync(request, planejamento, 100_000m);
+
+            Assert.Equal(5000m, resultado.DetalhesMensais[0].Retiradas);
+            Assert.Equal(1000m, resultado.TotalRetirado);
+            Assert.Equal(0m, resultado.DetalhesMensais[0].TotalAcumulado);
             Assert.Equal(0m, resultado.DetalhesMensais[1].Participantes.Single().Saldo);
         }
 
@@ -301,6 +338,134 @@ namespace ImovPlan.Application.Tests
             Assert.NotNull(savedHistorico);
             Assert.True(savedHistorico!.AtingiuMeta);
             Assert.Equal(12m, savedHistorico.TaxaCdiAnual);
+        }
+
+        [Fact]
+        public async Task ExecutarSimulacao_CheckpointPosteriorAoInicio_SubstituiSaldoNoMesDoCheckpoint()
+        {
+            var planejamento = new Planejamento
+            {
+                Id = "plan1",
+                PrazoMaxMeses = 11,
+                ParticipantesIds = new List<string> { "p1" },
+                DataInicio = new DateTime(2026, 1, 1)
+            };
+            _participanteRepoMock.Setup(r => r.GetByIdAsync("p1"))
+                .ReturnsAsync(new Participante
+                {
+                    Id = "p1", PlanejamentoId = "plan1", Nome = "Ana",
+                    PatrimonioInicial = new PatrimonioInicial { Valor = 10_000m }
+                });
+
+            var request = new SimulacaoRequestDto
+            {
+                TaxaCDI = 10m,
+                PercentualCdi = 100m,
+                AportesMensais = new List<AporteMensalDto>
+                {
+                    new() { PessoaId = "p1", Valor = 1_000m, ValorAtual = 100_000m, DataValorAtual = "2026-12-01" }
+                }
+            };
+
+            var resultado = await _service.ExecutarSimulacaoAsync(request, planejamento, 1_000_000m);
+            var checkpoint = resultado.DetalhesMensais.Single(d => d.Mes == 11);
+
+            Assert.Equal(100_000m, checkpoint.TotalAcumulado, 2);
+            Assert.Equal(100_000m, checkpoint.Participantes.Single().Saldo, 2);
+        }
+
+        [Fact]
+        public async Task ExecutarSimulacao_Checkpoints_MantemSomaIndividualIgualAoTotal_EIgnoraDataAnterior()
+        {
+            var planejamento = new Planejamento { Id = "plan1", PrazoMaxMeses = 2, DataInicio = new DateTime(2026, 1, 1), ParticipantesIds = new List<string> { "p1", "p2" } };
+            _participanteRepoMock.Setup(r => r.GetByIdAsync("p1")).ReturnsAsync(new Participante { Id = "p1", PlanejamentoId = "plan1", PatrimonioInicial = new PatrimonioInicial { Valor = 100m } });
+            _participanteRepoMock.Setup(r => r.GetByIdAsync("p2")).ReturnsAsync(new Participante { Id = "p2", PlanejamentoId = "plan1", PatrimonioInicial = new PatrimonioInicial { Valor = 200m } });
+            var request = new SimulacaoRequestDto { TaxaCDI = 10m, AportesMensais = new List<AporteMensalDto>
+            {
+                new() { PessoaId = "p1", ValorAtual = 1_000m, DataValorAtual = "2026-01-10" },
+                new() { PessoaId = "p2", ValorAtual = 2_000m, DataValorAtual = "2026-02-10" },
+                new() { PessoaId = "desconhecido", ValorAtual = 9_999m, DataValorAtual = "2025-12-10" }
+            }};
+            var resultado = await _service.ExecutarSimulacaoAsync(request, planejamento, 100_000m);
+            Assert.Equal(1_200m, resultado.DetalhesMensais[0].TotalAcumulado);
+            Assert.Equal(2_000m, resultado.DetalhesMensais[1].Participantes.Single(p => p.ParticipanteId == "p2").Saldo);
+            Assert.All(resultado.DetalhesMensais, d => Assert.Equal(d.TotalAcumulado, d.Participantes.Sum(p => p.Saldo)));
+        }
+
+        [Theory]
+        [InlineData("poupanca", 50d)]
+        [InlineData("cdb_120", 94.8879d)]
+        [InlineData("conta_corrente", 20.5984d)]
+        public async Task ExecutarSimulacao_TipoInvestimento_DeveUsarTaxaDoTipo(string tipoInvestimento, double rendimentoEsperado)
+        {
+            var planejamento = new Planejamento
+            {
+                Id = "plan1",
+                PrazoMaxMeses = 1,
+                ParticipantesIds = new List<string> { "p1" },
+                DataInicio = new DateTime(2026, 1, 1),
+                TipoInvestimento = tipoInvestimento
+            };
+            _participanteRepoMock.Setup(r => r.GetByIdAsync("p1"))
+                .ReturnsAsync(new Participante
+                {
+                    Id = "p1",
+                    PlanejamentoId = "plan1",
+                    PatrimonioInicial = new PatrimonioInicial { Valor = 10_000m }
+                });
+
+            var request = new SimulacaoRequestDto
+            {
+                TaxaCDI = 10m,
+                PercentualCdi = 0m,
+                TipoInvestimento = tipoInvestimento,
+                AportesMensais = new List<AporteMensalDto>
+                {
+                    new() { PessoaId = "p1", Valor = 0m }
+                }
+            };
+
+            var resultado = await _service.ExecutarSimulacaoAsync(request, planejamento, 100_000m);
+
+            Assert.Equal((decimal)rendimentoEsperado, resultado.DetalhesMensais[1].RendimentoBruto, 2);
+        }
+
+        [Fact]
+        public async Task ExecutarSimulacao_PlanoNovoSemTaxa_DeveUsarDefaultsDosParametros()
+        {
+            var planejamento = new Planejamento
+            {
+                Id = "plan1",
+                PrazoMaxMeses = 1,
+                ParticipantesIds = new List<string> { "p1" },
+                DataInicio = new DateTime(2026, 1, 1),
+                TipoInvestimento = "cdb_100",
+                TaxaCdiAnual = 0m,
+                PercentualCdi = 0m
+            };
+            _participanteRepoMock.Setup(r => r.GetByIdAsync("p1"))
+                .ReturnsAsync(new Participante
+                {
+                    Id = "p1",
+                    PlanejamentoId = "plan1",
+                    PatrimonioInicial = new PatrimonioInicial { Valor = 10_000m }
+                });
+
+            var request = new SimulacaoRequestDto
+            {
+                TaxaCDI = 0m,
+                PercentualCdi = 0m,
+                TipoInvestimento = "cdb_100",
+                AportesMensais = new List<AporteMensalDto>
+                {
+                    new() { PessoaId = "p1", Valor = 0m }
+                }
+            };
+
+            var resultado = await _service.ExecutarSimulacaoAsync(request, planejamento, 100_000m);
+
+            Assert.True(resultado.DetalhesMensais[1].RendimentoBruto > 0m);
+            Assert.InRange(resultado.DetalhesMensais[1].RendimentoBruto, 83m, 84m);
         }
     }
 }
