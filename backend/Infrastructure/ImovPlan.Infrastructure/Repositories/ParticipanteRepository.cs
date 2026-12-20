@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using MongoDB.Bson;
 using MongoDB.Driver;
 using ImovPlan.Domain.Entities;
@@ -16,21 +17,34 @@ namespace ImovPlan.Infrastructure.Repositories
         private readonly AppDbContext _context;
         private readonly IMongoClient? _mongoClient;
         private readonly MongoDbSettings? _mongoSettings;
+        private readonly ILogger<ParticipanteRepository> _logger;
 
         public ParticipanteRepository(
             AppDbContext context,
             IMongoClient? mongoClient = null,
-            MongoDbSettings? mongoSettings = null)
+            MongoDbSettings? mongoSettings = null,
+            ILogger<ParticipanteRepository>? logger = null)
         {
             _context = context;
             _mongoClient = mongoClient;
             _mongoSettings = mongoSettings;
+            _logger = logger ?? Microsoft.Extensions.Logging.Abstractions.NullLogger<ParticipanteRepository>.Instance;
         }
 
         public async Task<Participante?> GetByIdAsync(string id)
         {
             if (string.IsNullOrEmpty(id) || !ObjectId.TryParse(id, out _))
                 return null;
+
+            if (_mongoClient != null && _mongoSettings != null)
+            {
+                return await MongoDbRepositoryHelper.FindByIdAsync<Participante>(
+                    _mongoClient,
+                    _mongoSettings,
+                    _logger,
+                    "participantes",
+                    id);
+            }
 
             return await _context.Participantes.AsNoTracking().FirstOrDefaultAsync(p => p.Id == id);
         }
@@ -45,6 +59,7 @@ namespace ImovPlan.Infrastructure.Repositories
                 return await MongoDbRepositoryHelper.FindByPlanejamentoIdAsync<Participante>(
                     _mongoClient,
                     _mongoSettings,
+                    _logger,
                     "participantes",
                     planejamentoId);
             }

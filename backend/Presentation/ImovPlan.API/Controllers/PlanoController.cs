@@ -183,7 +183,7 @@ namespace ImovPlan.API.Controllers
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "Erro inesperado ao atualizar rascunho do plano {PlanoId}", id);
+                _logger.LogError(ex, "Erro inesperado ao atualizar rascunho do plano {PlanoId}. Excecao completa: {ExceptionDetails}", id, ex.ToString());
                 return StatusCode(500, new { message = "Erro ao atualizar rascunho." });
             }
         }

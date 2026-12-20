@@ -88,6 +88,8 @@ namespace ImovPlan.API.Controllers
         [HttpPost("{planoId}/calcular")]
         public async Task<IActionResult> CalcularSimulacao(string planoId, [FromBody] SimulacaoRequestDto request)
         {
+            try
+            {
             var usuarioId = User.GetUsuarioId();
             var planejamento = await _planejamentoRepository.GetByIdAsync(planoId);
             if (planejamento == null || string.IsNullOrEmpty(usuarioId) || planejamento.UsuarioId != usuarioId)
@@ -164,6 +166,12 @@ namespace ImovPlan.API.Controllers
             _cache.Set(GetUltimaSimulacaoCacheKey(usuarioId, planoId), result, TimeSpan.FromMinutes(5));
 
             return Ok(result);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Erro inesperado ao calcular simulacao do plano {PlanoId}. Excecao completa: {ExceptionDetails}", planoId, ex.ToString());
+                return StatusCode(500, new { message = "Erro ao calcular simulacao." });
+            }
         }
 
         private static SimulacaoResultDto MapToDto(HistoricoSimulacao h, IEnumerable<EvolucaoMensalSimulacao> evolucao)

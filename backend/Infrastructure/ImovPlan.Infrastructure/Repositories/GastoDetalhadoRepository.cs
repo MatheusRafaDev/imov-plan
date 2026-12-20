@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using MongoDB.Bson;
 using MongoDB.Driver;
 using ImovPlan.Domain.Entities;
@@ -16,15 +17,18 @@ namespace ImovPlan.Infrastructure.Repositories
         private readonly AppDbContext _context;
         private readonly IMongoClient? _mongoClient;
         private readonly MongoDbSettings? _mongoSettings;
+        private readonly ILogger<GastoDetalhadoRepository> _logger;
 
         public GastoDetalhadoRepository(
             AppDbContext context,
             IMongoClient? mongoClient = null,
-            MongoDbSettings? mongoSettings = null)
+            MongoDbSettings? mongoSettings = null,
+            ILogger<GastoDetalhadoRepository>? logger = null)
         {
             _context = context;
             _mongoClient = mongoClient;
             _mongoSettings = mongoSettings;
+            _logger = logger ?? Microsoft.Extensions.Logging.Abstractions.NullLogger<GastoDetalhadoRepository>.Instance;
         }
 
         public async Task<IEnumerable<GastoDetalhado>> GetByParticipanteIdAsync(string participanteId)
@@ -47,6 +51,7 @@ namespace ImovPlan.Infrastructure.Repositories
                 return await MongoDbRepositoryHelper.FindByPlanejamentoIdAsync<GastoDetalhado>(
                     _mongoClient,
                     _mongoSettings,
+                    _logger,
                     "gastosDetalhados",
                     planejamentoId);
             }

@@ -3,6 +3,7 @@ using System.Threading.Tasks;
 using MongoDB.Bson;
 using MongoDB.Bson.Serialization;
 using MongoDB.Driver;
+using Microsoft.Extensions.Logging;
 using ImovPlan.Infrastructure.Configurations;
 
 namespace ImovPlan.Infrastructure.Repositories
@@ -12,6 +13,7 @@ namespace ImovPlan.Infrastructure.Repositories
         public static async Task<List<T>> FindByPlanejamentoIdAsync<T>(
             IMongoClient mongoClient,
             MongoDbSettings mongoSettings,
+            ILogger logger,
             string collectionName,
             string planejamentoId)
         {
@@ -19,7 +21,42 @@ namespace ImovPlan.Infrastructure.Repositories
                 .GetDatabase(mongoSettings.DatabaseName)
                 .GetCollection<BsonDocument>(collectionName);
             var documentos = await collection.Find(CreatePlanejamentoIdFilter(planejamentoId)).ToListAsync();
-            return documentos.ConvertAll(documento => BsonSerializer.Deserialize<T>(documento));
+            var resultados = new List<T>(documentos.Count);
+            foreach (var documento in documentos)
+                resultados.Add(DeserializeDocument<T>(documento, logger, collectionName));
+
+            return resultados;
+        }
+
+        public static async Task<T?> FindByIdAsync<T>(
+            IMongoClient mongoClient,
+            MongoDbSettings mongoSettings,
+            ILogger logger,
+            string collectionName,
+            string id)
+        {
+            var collection = mongoClient
+                .GetDatabase(mongoSettings.DatabaseName)
+                .GetCollection<BsonDocument>(collectionName);
+            var documento = await collection.Find(Builders<BsonDocument>.Filter.Eq("_id", ObjectId.Parse(id))).FirstOrDefaultAsync();
+            return documento == null ? default : DeserializeDocument<T>(documento, logger, collectionName);
+        }
+
+        private static T DeserializeDocument<T>(BsonDocument documento, ILogger logger, string collectionName)
+        {
+            try
+            {
+                return BsonSerializer.Deserialize<T>(documento);
+            }
+            catch (Exception ex)
+            {
+                var documentId = documento.TryGetValue("_id", out var id) ? id.ToString() : "<sem _id>";
+                logger.LogError(ex,
+                    "Falha ao desserializar documento MongoDB. Colecao: {CollectionName}; DocumentoId: {DocumentId}; Mensagem: {ExceptionMessage}",
+                    collectionName, documentId, ex.Message);
+                throw new InvalidOperationException(
+                    $"Falha ao desserializar documento '{documentId}' da colecao '{collectionName}': {ex.Message}", ex);
+            }
         }
 
         public static async Task DeleteByPlanejamentoIdAsync(

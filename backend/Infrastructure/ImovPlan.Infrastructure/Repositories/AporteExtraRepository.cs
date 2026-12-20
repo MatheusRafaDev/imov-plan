@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Threading.Tasks;
 using System.Linq;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using MongoDB.Bson;
 using MongoDB.Driver;
 using ImovPlan.Domain.Entities;
@@ -16,15 +17,18 @@ namespace ImovPlan.Infrastructure.Repositories
         private readonly AppDbContext _context;
         private readonly IMongoClient? _mongoClient;
         private readonly MongoDbSettings? _mongoSettings;
+        private readonly ILogger<AporteExtraRepository> _logger;
 
         public AporteExtraRepository(
             AppDbContext context,
             IMongoClient? mongoClient = null,
-            MongoDbSettings? mongoSettings = null)
+            MongoDbSettings? mongoSettings = null,
+            ILogger<AporteExtraRepository>? logger = null)
         {
             _context = context;
             _mongoClient = mongoClient;
             _mongoSettings = mongoSettings;
+            _logger = logger ?? Microsoft.Extensions.Logging.Abstractions.NullLogger<AporteExtraRepository>.Instance;
         }
 
         public async Task<IEnumerable<AporteExtra>> GetByPlanejamentoIdAsync(string planejamentoId)
@@ -37,6 +41,7 @@ namespace ImovPlan.Infrastructure.Repositories
                 return await MongoDbRepositoryHelper.FindByPlanejamentoIdAsync<AporteExtra>(
                     _mongoClient,
                     _mongoSettings,
+                    _logger,
                     "aportesExtras",
                     planejamentoId);
             }
