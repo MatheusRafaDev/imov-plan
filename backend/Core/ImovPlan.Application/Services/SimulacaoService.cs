@@ -120,22 +120,8 @@ namespace ImovPlan.Application.Services
                 {
                     if (aporte.ValorAtual.HasValue)
                     {
-                        if (DateTime.TryParse(aporte.DataValorAtual, out var dataCheckpoint))
-                        {
-                            var mesCheckpoint = (dataCheckpoint.Year - dataInicio.Year) * 12 + dataCheckpoint.Month - dataInicio.Month;
-                            if (mesCheckpoint >= 0)
-                            {
-                                checkpoints[realDbId] = (mesCheckpoint, aporte.ValorAtual.Value);
-                                // Um checkpoint futuro nÃ£o pode contaminar o saldo de origem.
-                                if (mesCheckpoint > 0)
-                                    saldosIndividuais[realDbId] = participantesDb[realDbId].PatrimonioInicial?.Valor ?? 0m;
-                            }
-                        }
-                        else
-                        {
-                            // Compatibilidade com clientes antigos, que ainda nÃ£o enviam a data.
-                            saldosIndividuais[realDbId] = aporte.ValorAtual.Value;
-                        }
+                        var patrimonioInicial = participantesDb[realDbId].PatrimonioInicial?.Valor;
+                        saldosIndividuais[realDbId] = patrimonioInicial ?? aporte.ValorAtual.Value;
                     }
                     if (aporte.Valor > 0)
                     {
@@ -485,14 +471,6 @@ namespace ImovPlan.Application.Services
                     });
                 }
 
-                // Checkpoints sÃ£o um fechamento informado pelo usuÃ¡rio: preservam os
-                // meses anteriores e substituem somente o saldo daquele participante.
-                foreach (var checkpoint in checkpoints.Where(c => c.Value.Mes == meses))
-                {
-                    var delta = checkpoint.Value.Valor - saldosIndividuais[checkpoint.Key];
-                    saldosIndividuais[checkpoint.Key] = checkpoint.Value.Valor;
-                    totalInvestido += delta;
-                }
                 novoSaldoConjunto = saldosIndividuais.Values.Sum();
                 foreach (var evolucao in evolucoesIndividuais)
                     evolucao.Saldo = saldosIndividuais[evolucao.ParticipanteId];
