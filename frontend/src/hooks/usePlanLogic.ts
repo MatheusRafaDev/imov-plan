@@ -159,12 +159,24 @@ export function usePlanLogic() {
       aportesMensais: currentState.pessoas.map((p) => {
         const hasExplicitValorAtual = p.valorAtual !== undefined && p.valorAtual !== null;
         const checkpointDate = formatarDataCheckpoint(p.dataValorAtual);
+        // `valorAtual` is initialized with `valorInicial` for compatibility with
+        // existing drafts. It only represents a checkpoint when the user has
+        // actually reconciled a different balance; otherwise sending it with
+        // today's date resets the projection in the current month.
+        const hasCheckpoint =
+          hasExplicitValorAtual &&
+          checkpointDate != null &&
+          Number(p.valorAtual) !== Number(p.valorInicial ?? 0);
         return {
           pessoaId: p.id,
           pessoaNome: p.nome,
           valor: p.aporte_mensal,
-          valorAtual: hasExplicitValorAtual ? Number(p.valorAtual) : undefined,
-          dataValorAtual: checkpointDate ?? (hasExplicitValorAtual ? getBrasiliaToday().dataStr : undefined),
+          ...(hasCheckpoint
+            ? {
+                valorAtual: Number(p.valorAtual),
+                dataValorAtual: checkpointDate,
+              }
+            : {}),
         };
       }),
       aportesExtras: currentState.aportesExtras.map((a) => ({

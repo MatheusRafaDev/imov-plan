@@ -306,6 +306,26 @@ describe("usePlanLogic - progressoAtual, salvamento e integração", () => {
     );
   });
 
+  it("não cria checkpoint quando valor atual é apenas a cópia do saldo inicial", async () => {
+    const { SimulacaoService } = await import("@/services/SimulacaoService");
+    vi.mocked(SimulacaoService.calcularSimulacao).mockResolvedValue({ id: "sim-checkpoint" } as any);
+
+    usePlanStore.getState().setPlanoId("plano-checkpoint");
+    usePlanStore.getState().setPessoas([{
+      id: "p1", nome: "Matheus", renda_mensal: 0, renda_complementar: 0,
+      gastos_mensais: 0, aporte_mensal: 1900, valorInicial: 25700,
+      valorAtual: 25700, dataValorAtual: "2026-12-20",
+    }]);
+
+    const { result } = renderHook(() => usePlanLogic(), { wrapper });
+    await act(async () => { await result.current.calcularBackend("plano-checkpoint"); });
+
+    const payload = vi.mocked(SimulacaoService.calcularSimulacao).mock.calls.at(-1)?.[1];
+    expect(payload?.aportesMensais[0]).toMatchObject({ pessoaId: "p1", valor: 1900 });
+    expect(payload?.aportesMensais[0]).not.toHaveProperty("valorAtual");
+    expect(payload?.aportesMensais[0]).not.toHaveProperty("dataValorAtual");
+  });
+
   it("calcularBackend formata dataInicio (Date) e datas de aportesExtras como yyyy-MM-dd", async () => {
     const { SimulacaoService } = await import("@/services/SimulacaoService");
     vi.mocked(SimulacaoService.calcularSimulacao).mockResolvedValue({ id: "sim-2" } as any);

@@ -78,7 +78,6 @@ export default function PessoasPage() {
         gastos_detalhados: [],
         aporte_mensal: 0,
         valorInicial: totalObjetivo,
-        valorAtual: totalObjetivo,
       };
       wasInitialized.current = true;
       setPessoas([defaultPessoa]);
@@ -214,8 +213,6 @@ export default function PessoasPage() {
         : Math.round(sobra),
       diaAporte: Number(form.diaAporte) || 5,
       valorInicial: formValorInicial,
-      valorAtual: formValorInicial,
-      dataValorAtual: new Date().toISOString(),
       tipoInvestimento: form.tipoInvestimento || undefined,
     };
 

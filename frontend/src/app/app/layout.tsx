@@ -14,21 +14,21 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     const titles: Record<string, string> = {
-      "/app/imovel": "imóvel",
-      "/app/pessoas": "pessoas",
-      "/app/planejamento": "planejamento",
-      "/app/resultado": "resultado",
-      "/app/planos": "meus planos",
-      "/app/perfil": "perfil",
-      "/app/financiamento": "financiamento",
-      "/app/pronto": "imóvel pronto",
-      "/app/planta": "imóvel na planta",
-      "/app/lancar-aporte": "lançar aporte",
-      "/app/onboarding": "onboarding",
+      "/app/imovel": "Imóvel",
+      "/app/pessoas": "Pessoas",
+      "/app/planejamento": "Planejamento",
+      "/app/resultado": "Resultado",
+      "/app/planos": "Meus planos",
+      "/app/perfil": "Perfil",
+      "/app/financiamento": "Financiamento",
+      "/app/pronto": "Imóvel pronto",
+      "/app/planta": "Imóvel na planta",
+      "/app/lancar-aporte": "Lançar aporte",
+      "/app/onboarding": "Onboarding",
     };
 
     const matchingKey = Object.keys(titles).find((route) => pathname.startsWith(route));
-    const pageTitle = matchingKey ? titles[matchingKey] : "planejamento";
+    const pageTitle = matchingKey ? titles[matchingKey] : "Planejamento";
     document.title = `Imov.plan | ${pageTitle}`;
   }, [pathname]);
 
