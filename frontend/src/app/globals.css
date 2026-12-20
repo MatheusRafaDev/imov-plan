@@ -46,6 +46,9 @@
     --shadow-soft: 0 1px 2px hsl(220 25% 12% / 0.04), 0 8px 24px -8px hsl(220 25% 12% / 0.08);
     --shadow-elevated: 0 2px 4px hsl(220 25% 12% / 0.06), 0 24px 48px -16px hsl(220 25% 12% / 0.16);
     --shadow-glow: 0 0 0 1px hsl(22 78% 48% / 0.25), 0 12px 32px -8px hsl(22 78% 48% / 0.38);
+    --z-modal: 60;
+    --z-modal-nested: 70;
+    --z-toast: 80;
 
     --sidebar-background: 38 40% 96%;
     --sidebar-foreground: 220 25% 12%;
@@ -414,5 +417,13 @@
   textarea,
   select {
     font-size: 16px !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-modal-backdrop,
+  .animate-modal-box,
+  .animate-fade-in-up {
+    animation: none !important;
   }
 }
