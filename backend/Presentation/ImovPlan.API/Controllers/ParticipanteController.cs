@@ -84,6 +84,7 @@ namespace ImovPlan.API.Controllers
                 await _planejamentoRepository.UpdateAsync(planejamento.Id, planejamento);
             }
 
+            _cache.Remove(SimulacaoController.GetUltimasSimulacoesCacheKey(usuarioId));
             _cache.Remove(SimulacaoController.GetUltimaSimulacaoCacheKey(usuarioId, planejamento.Id));
             return CreatedAtAction(nameof(GetById), new { id = created.Id }, created);
         }
@@ -105,6 +106,7 @@ namespace ImovPlan.API.Controllers
 
             participante.PlanejamentoId = existing.PlanejamentoId;
             await _participanteRepository.UpdateAsync(id, participante);
+            _cache.Remove(SimulacaoController.GetUltimasSimulacoesCacheKey(usuarioId));
             _cache.Remove(SimulacaoController.GetUltimaSimulacaoCacheKey(usuarioId, planejamento.Id));
             return NoContent();
         }
@@ -132,6 +134,7 @@ namespace ImovPlan.API.Controllers
                 await _planejamentoRepository.UpdateAsync(planejamento.Id, planejamento);
             }
 
+            _cache.Remove(SimulacaoController.GetUltimasSimulacoesCacheKey(usuarioId));
             _cache.Remove(SimulacaoController.GetUltimaSimulacaoCacheKey(usuarioId, planejamento.Id));
             return NoContent();
         }

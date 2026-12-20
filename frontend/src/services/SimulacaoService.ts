@@ -97,6 +97,11 @@ export class SimulacaoService {
     }
   }
 
+  static async getUltimasSimulacoes(): Promise<BackendSimulacaoResult[]> {
+    const response = await api.get(`/simulacao/ultimas`);
+    return response.data || [];
+  }
+
   /** POST /api/simulacao/{planoId}/calcular — Recalcula do zero e retorna */
   static async calcularSimulacao(planoId: string, payload: SimulacaoRequestPayload): Promise<BackendSimulacaoResult> {
     const response = await api.post(`/simulacao/${planoId}/calcular`, payload);

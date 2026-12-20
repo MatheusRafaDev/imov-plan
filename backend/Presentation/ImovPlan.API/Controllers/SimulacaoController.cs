@@ -28,6 +28,11 @@ namespace ImovPlan.API.Controllers
         public static string GetUltimaSimulacaoCacheKey(string usuarioId, string planoId) =>
             $"ultima_simulacao_{usuarioId}_{planoId}";
 
+        public static string GetUltimasSimulacoesCacheKey(string usuarioId) =>
+            $"ultimas_simulacoes_{usuarioId}";
+
+        private static readonly TimeSpan UltimaSimulacaoCacheDuration = TimeSpan.FromMinutes(30);
+
         public SimulacaoController(
             ISimulacaoService simulacaoService,
             IPlanejamentoRepository planejamentoRepository,
@@ -54,31 +59,84 @@ namespace ImovPlan.API.Controllers
                 if (string.IsNullOrEmpty(usuarioId))
                     return Unauthorized(new { message = "Não autorizado." });
 
-                // SEMPRE valida propriedade do plano ANTES de consultar o cache (evita IDOR)
-                var planejamento = await _planejamentoRepository.GetByIdAsync(planoId);
-                if (planejamento == null || planejamento.UsuarioId != usuarioId)
-                    return NotFound(new { message = "Planejamento não encontrado" });
-
                 var cacheKey = GetUltimaSimulacaoCacheKey(usuarioId, planoId);
                 if (_cache.TryGetValue(cacheKey, out SimulacaoResultDto? cachedDto) && cachedDto != null)
                 {
                     return Ok(cachedDto);
                 }
 
-                var ultimoRegistro = await _historicoRepository.GetUltimoByPlanejamentoIdAsync(planoId);
+                var planejamentoTask = _planejamentoRepository.GetByIdAsync(planoId);
+                var ultimoRegistroTask = _historicoRepository.GetUltimoByPlanejamentoIdAsync(planoId);
+                await Task.WhenAll(planejamentoTask, ultimoRegistroTask);
+
+                var planejamento = await planejamentoTask;
+                if (planejamento == null || planejamento.UsuarioId != usuarioId)
+                    return NotFound(new { message = "Planejamento não encontrado" });
+
+                var ultimoRegistro = await ultimoRegistroTask;
                 if (ultimoRegistro == null)
                     return NoContent();
 
                 var evolucao = await _historicoRepository.GetEvolucaoBySimulacaoIdAsync(ultimoRegistro.Id);
 
                 var result = MapToDto(ultimoRegistro, evolucao);
-                _cache.Set(cacheKey, result, TimeSpan.FromMinutes(5));
+                _cache.Set(cacheKey, result, UltimaSimulacaoCacheDuration);
                 return Ok(result);
             }
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Erro ao recuperar última simulação do plano {PlanoId}", planoId);
                 return StatusCode(500, new { message = "Erro ao recuperar última simulação." });
+            }
+        }
+
+        /// <summary>
+        /// GET /api/simulacao/ultimas — Retorna em uma única resposta as últimas simulações de todos os planos do usuário.
+        /// </summary>
+        [HttpGet("ultimas")]
+        public async Task<IActionResult> GetUltimasSimulacoes()
+        {
+            try
+            {
+                var usuarioId = User.GetUsuarioId();
+                if (string.IsNullOrEmpty(usuarioId))
+                    return Unauthorized(new { message = "Não autorizado." });
+
+                var cacheKey = GetUltimasSimulacoesCacheKey(usuarioId);
+                if (_cache.TryGetValue(cacheKey, out List<SimulacaoResultDto>? cachedDtos) && cachedDtos != null)
+                    return Ok(cachedDtos);
+
+                var planejamentos = await _planejamentoRepository.GetAllByUsuarioIdAsync(usuarioId);
+                var planoIds = planejamentos.Select(p => p.Id).ToList();
+                if (planoIds.Count == 0)
+                    return Ok(Array.Empty<SimulacaoResultDto>());
+
+                var ultimos = await _historicoRepository.GetUltimosByPlanejamentoIdsAsync(planoIds);
+                var ultimosList = ultimos.ToList();
+                if (ultimosList.Count == 0)
+                    return Ok(Array.Empty<SimulacaoResultDto>());
+
+                var simulacaoIds = ultimosList.Select(h => h.Id).ToList();
+                var evolucoes = await _historicoRepository.GetEvolucaoBySimulacaoIdsAsync(simulacaoIds);
+                var evolucoesPorSimulacao = evolucoes
+                    .GroupBy(e => e.SimulacaoId)
+                    .ToDictionary(g => g.Key, g => g.ToList());
+
+                var resultados = ultimosList
+                    .Select(h => MapToDto(
+                        h,
+                        evolucoesPorSimulacao.TryGetValue(h.Id, out var evolucao)
+                            ? evolucao
+                            : Enumerable.Empty<EvolucaoMensalSimulacao>()))
+                    .ToList();
+
+                _cache.Set(cacheKey, resultados, UltimaSimulacaoCacheDuration);
+                return Ok(resultados);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Erro ao recuperar últimas simulações do usuário");
+                return StatusCode(500, new { message = "Erro ao recuperar últimas simulações." });
             }
         }
 
@@ -163,7 +221,8 @@ namespace ImovPlan.API.Controllers
                 var result = MapToDto(ultimoRegistro, evolucao);
 
                 // Atualiza o cache da última simulação escopado por usuário + plano
-                _cache.Set(GetUltimaSimulacaoCacheKey(usuarioId, planoId), result, TimeSpan.FromMinutes(5));
+                _cache.Set(GetUltimaSimulacaoCacheKey(usuarioId, planoId), result, UltimaSimulacaoCacheDuration);
+                _cache.Remove(GetUltimasSimulacoesCacheKey(usuarioId));
 
                 return Ok(result);
             }

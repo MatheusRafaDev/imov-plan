@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Authorization;
@@ -17,6 +18,10 @@ namespace ImovPlan.API.Controllers
         private readonly IPlanoService _planoService;
         private readonly IMemoryCache _cache;
         private readonly ILogger<PlanoController> _logger;
+        private static readonly TimeSpan PlanosCacheDuration = TimeSpan.FromMinutes(30);
+
+        public static string GetPlanosCacheKey(string usuarioId) =>
+            $"planos_{usuarioId}";
 
         public PlanoController(IPlanoService planoService, IMemoryCache cache, ILogger<PlanoController> logger)
         {
@@ -74,7 +79,12 @@ namespace ImovPlan.API.Controllers
             if (string.IsNullOrEmpty(usuarioIdClaim) || !usuarioIdClaim.Equals(usuarioId, StringComparison.OrdinalIgnoreCase))
                 return NotFound(new { message = "Não encontrado." });
 
+            var cacheKey = GetPlanosCacheKey(usuarioId);
+            if (_cache.TryGetValue(cacheKey, out List<PlanoResumoDto>? cachedPlanos) && cachedPlanos != null)
+                return Ok(cachedPlanos);
+
             var planos = await _planoService.GetTodosResumosByUsuarioIdAsync(usuarioId);
+            _cache.Set(cacheKey, planos, PlanosCacheDuration);
             return Ok(planos);
         }
 
@@ -85,7 +95,12 @@ namespace ImovPlan.API.Controllers
             if (string.IsNullOrEmpty(usuarioIdClaim))
                 return Unauthorized(new { message = "Não autorizado." });
 
+            var cacheKey = GetPlanosCacheKey(usuarioIdClaim);
+            if (_cache.TryGetValue(cacheKey, out List<PlanoResumoDto>? cachedPlanos) && cachedPlanos != null)
+                return Ok(cachedPlanos);
+
             var planos = await _planoService.GetTodosResumosByUsuarioIdAsync(usuarioIdClaim);
+            _cache.Set(cacheKey, planos, PlanosCacheDuration);
             return Ok(planos);
         }
 
@@ -97,6 +112,8 @@ namespace ImovPlan.API.Controllers
                 return NotFound(new { message = "Não encontrado." });
 
             var draft = await _planoService.CreateNewDraftForUserAsync(usuarioId);
+            _cache.Remove(GetPlanosCacheKey(usuarioIdClaim));
+            _cache.Remove(SimulacaoController.GetUltimasSimulacoesCacheKey(usuarioIdClaim));
             return Ok(draft);
         }
 
@@ -111,6 +128,8 @@ namespace ImovPlan.API.Controllers
             if (!success)
                 return NotFound(new { message = "Plano não encontrado ou não autorizado." });
 
+            _cache.Remove(GetPlanosCacheKey(usuarioIdClaim));
+            _cache.Remove(SimulacaoController.GetUltimasSimulacoesCacheKey(usuarioIdClaim));
             _cache.Remove(SimulacaoController.GetUltimaSimulacaoCacheKey(usuarioIdClaim, id));
             return Ok();
         }
@@ -131,6 +150,7 @@ namespace ImovPlan.API.Controllers
             if (!success)
                 return NotFound(new { message = "Plano não encontrado ou não autorizado." });
 
+            _cache.Remove(GetPlanosCacheKey(usuarioIdClaim));
             return Ok();
         }
 
@@ -145,6 +165,8 @@ namespace ImovPlan.API.Controllers
             if (!success)
                 return NotFound(new { message = "Plano não encontrado ou pertence a outro usuário." });
 
+            _cache.Remove(GetPlanosCacheKey(usuarioId));
+            _cache.Remove(SimulacaoController.GetUltimasSimulacoesCacheKey(usuarioId));
             return Ok();
         }
 
@@ -178,6 +200,8 @@ namespace ImovPlan.API.Controllers
                 if (!updated)
                     return NotFound(new { message = "Plano não encontrado ou não autorizado." });
 
+                _cache.Remove(GetPlanosCacheKey(usuarioIdClaim));
+                _cache.Remove(SimulacaoController.GetUltimasSimulacoesCacheKey(usuarioIdClaim));
                 _cache.Remove(SimulacaoController.GetUltimaSimulacaoCacheKey(usuarioIdClaim, id));
                 return NoContent();
             }
@@ -199,6 +223,8 @@ namespace ImovPlan.API.Controllers
             if (!success)
                 return NotFound("Plano não encontrado ou não autorizado.");
 
+            _cache.Remove(GetPlanosCacheKey(usuarioIdClaim));
+            _cache.Remove(SimulacaoController.GetUltimasSimulacoesCacheKey(usuarioIdClaim));
             _cache.Remove(SimulacaoController.GetUltimaSimulacaoCacheKey(usuarioIdClaim, id));
             return Ok();
         }

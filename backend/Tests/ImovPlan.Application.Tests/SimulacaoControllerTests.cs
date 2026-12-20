@@ -80,6 +80,48 @@ namespace ImovPlan.Application.Tests
             Assert.Equal(500, statusResult.StatusCode);
         }
 
+        [Fact]
+        public async Task GetUltimasSimulacoes_WhenMultiplePlans_ReturnsAllResultsFromBatchQueries()
+        {
+            var cache = new MemoryCache(new MemoryCacheOptions());
+            var planejamentoRepo = new Mock<IPlanejamentoRepository>();
+            planejamentoRepo.Setup(r => r.GetAllByUsuarioIdAsync("user-1"))
+                .ReturnsAsync(new List<Planejamento>
+                {
+                    new() { Id = "plan-1", UsuarioId = "user-1" },
+                    new() { Id = "plan-2", UsuarioId = "user-1" }
+                });
+
+            var historicoRepo = new Mock<IHistoricoSimulacaoRepository>();
+            historicoRepo.Setup(r => r.GetUltimosByPlanejamentoIdsAsync(
+                    It.Is<IEnumerable<string>>(ids => ids.Contains("plan-1") && ids.Contains("plan-2"))))
+                .ReturnsAsync(new List<HistoricoSimulacao>
+                {
+                    new() { Id = "sim-1", PlanejamentoId = "plan-1", TotalAcumulado = 100m },
+                    new() { Id = "sim-2", PlanejamentoId = "plan-2", TotalAcumulado = 200m }
+                });
+            historicoRepo.Setup(r => r.GetEvolucaoBySimulacaoIdsAsync(
+                    It.Is<IEnumerable<string>>(ids => ids.Contains("sim-1") && ids.Contains("sim-2"))))
+                .ReturnsAsync(new List<EvolucaoMensalSimulacao>());
+
+            var controller = CreateController(
+                new Mock<ISimulacaoService>().Object,
+                planejamentoRepo.Object,
+                historicoRepo.Object,
+                cache,
+                "user-1");
+
+            var result = await controller.GetUltimasSimulacoes();
+
+            var okResult = Assert.IsType<OkObjectResult>(result);
+            var dtos = Assert.IsAssignableFrom<List<SimulacaoResultDto>>(okResult.Value);
+            Assert.Equal(2, dtos.Count);
+            Assert.Equal(100m, dtos[0].TotalAcumulado);
+            Assert.Equal(200m, dtos[1].TotalAcumulado);
+            historicoRepo.Verify(r => r.GetUltimosByPlanejamentoIdsAsync(It.IsAny<IEnumerable<string>>()), Times.Once);
+            historicoRepo.Verify(r => r.GetEvolucaoBySimulacaoIdsAsync(It.IsAny<IEnumerable<string>>()), Times.Once);
+        }
+
         private static SimulacaoController CreateController(
             ISimulacaoService simService,
             IPlanejamentoRepository planRepo,

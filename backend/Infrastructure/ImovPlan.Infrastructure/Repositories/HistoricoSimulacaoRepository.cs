@@ -58,6 +58,39 @@ namespace ImovPlan.Infrastructure.Repositories
                 .FirstOrDefaultAsync();
         }
 
+        public async Task<IEnumerable<HistoricoSimulacao>> GetUltimosByPlanejamentoIdsAsync(IEnumerable<string> planejamentoIds)
+        {
+            var ids = planejamentoIds
+                .Where(id => MongoDB.Bson.ObjectId.TryParse(id, out _))
+                .Distinct()
+                .ToList();
+
+            if (ids.Count == 0)
+                return Enumerable.Empty<HistoricoSimulacao>();
+
+            if (_historicosColl != null)
+            {
+                var filter = Builders<HistoricoSimulacao>.Filter.In(s => s.PlanejamentoId, ids);
+                var registros = await _historicosColl.Find(filter)
+                    .SortByDescending(s => s.GeradoEm)
+                    .ToListAsync();
+
+                return registros
+                    .GroupBy(r => r.PlanejamentoId)
+                    .Select(g => g.First());
+            }
+
+            var registrosEf = await _context.HistoricosSimulacao
+                .AsNoTracking()
+                .Where(s => ids.Contains(s.PlanejamentoId))
+                .OrderByDescending(s => s.GeradoEm)
+                .ToListAsync();
+
+            return registrosEf
+                .GroupBy(r => r.PlanejamentoId)
+                .Select(g => g.First());
+        }
+
         public async Task<IEnumerable<HistoricoSimulacao>> GetAllByPlanejamentoIdAsync(string planejamentoId)
         {
             if (string.IsNullOrEmpty(planejamentoId) || !MongoDB.Bson.ObjectId.TryParse(planejamentoId, out _))
@@ -105,6 +138,31 @@ namespace ImovPlan.Infrastructure.Repositories
             return await _context.EvolucoesMensaisSimulacao
                 .AsNoTracking()
                 .Where(e => e.SimulacaoId == simulacaoId)
+                .OrderBy(e => e.Mes)
+                .ToListAsync();
+        }
+
+        public async Task<IEnumerable<EvolucaoMensalSimulacao>> GetEvolucaoBySimulacaoIdsAsync(IEnumerable<string> simulacaoIds)
+        {
+            var ids = simulacaoIds
+                .Where(id => MongoDB.Bson.ObjectId.TryParse(id, out _))
+                .Distinct()
+                .ToList();
+
+            if (ids.Count == 0)
+                return Enumerable.Empty<EvolucaoMensalSimulacao>();
+
+            if (_evolucoesColl != null)
+            {
+                var filter = Builders<EvolucaoMensalSimulacao>.Filter.In(e => e.SimulacaoId, ids);
+                return await _evolucoesColl.Find(filter)
+                    .SortBy(e => e.Mes)
+                    .ToListAsync();
+            }
+
+            return await _context.EvolucoesMensaisSimulacao
+                .AsNoTracking()
+                .Where(e => ids.Contains(e.SimulacaoId))
                 .OrderBy(e => e.Mes)
                 .ToListAsync();
         }

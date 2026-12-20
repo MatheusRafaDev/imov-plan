@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
-import { useQueries, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/context/AuthContext";
 import { usePlanos, useCriarPlano, useExcluirPlano, useRenomearPlano } from "@/hooks/usePlanos";
 import { Card } from "@/components/ui/card";
@@ -49,26 +49,22 @@ export default function PlanosPage() {
   const [salvandoNome, setSalvandoNome] = useState(false);
   const [planoAExcluir, setPlanoAExcluir] = useState<{id: string, nome: string} | null>(null);
 
-  const simulacoesQueries = useQueries({
-    queries: planos.map((plano) => ({
-      queryKey: ["simulacao", plano.id] as const,
-      queryFn: () => SimulacaoService.getUltimaSimulacao(plano.id),
-      staleTime: 5 * 60 * 1000,
-    })),
+  const { data: simulacoesLista = [], isLoading: carregandoSimulacoes } = useQuery({
+    queryKey: ["simulacoes", user?.id],
+    queryFn: () => SimulacaoService.getUltimasSimulacoes(),
+    enabled: !!user?.id && planos.length > 0,
+    staleTime: 30 * 60 * 1000,
+    gcTime: 60 * 60 * 1000,
+    retry: false,
   });
 
   const simulacoes = useMemo(() => {
     const map: Record<string, BackendSimulacaoResult> = {};
-    planos.forEach((plano, idx) => {
-      const data = simulacoesQueries[idx]?.data;
-      if (data) {
-        map[plano.id] = data;
-      }
+    simulacoesLista.forEach((simulacao) => {
+      map[simulacao.planejamentoId] = simulacao;
     });
     return map;
-  }, [planos, simulacoesQueries]);
-
-  const carregandoSimulacoes = simulacoesQueries.some((q) => q.isLoading);
+  }, [simulacoesLista]);
 
   const handleTrocar = async (id: string) => {
     if (id === planoId) {
