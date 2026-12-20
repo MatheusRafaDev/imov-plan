@@ -168,22 +168,20 @@ export default function ResultadoPage() {
         <InvestmentChart data={chartData} summary={summary} />
       </div>
 
-      {/* Financial Summary & Participants */}
-      <div className="grid lg:grid-cols-2 gap-4 animate-fade-in-up w-full min-w-0" style={{ animationDelay: "200ms" }}>
+      {/* Financial Summary, Participants & Comparison */}
+      <div className="grid lg:grid-cols-3 gap-4 animate-fade-in-up w-full min-w-0" style={{ animationDelay: "200ms" }}>
         <FinancialSummaryCard summary={summary} detalhesMensais={backendData.detalhesMensais} />
         <ParticipantsCard participantes={participantes} />
-        <div className="lg:col-span-2">
-          <ContributionComparisonCard
-            saldoAtual={progressoAtual}
-            saldoPlanejado={saldoPlanejadoAtual}
-            participantes={comparativoPorPessoa}
-            mesComMaiorFalha={mesComMaiorFalha ? {
-              mes: mesComMaiorFalha.mes,
-              data: mesComMaiorFalha.dataReferencia,
-              valor: mesComMaiorFalha.falta,
-            } : null}
-          />
-        </div>
+        <ContributionComparisonCard
+          saldoAtual={progressoAtual}
+          saldoPlanejado={saldoPlanejadoAtual}
+          participantes={comparativoPorPessoa}
+          mesComMaiorFalha={mesComMaiorFalha ? {
+            mes: mesComMaiorFalha.mes,
+            data: mesComMaiorFalha.dataReferencia,
+            valor: mesComMaiorFalha.falta,
+          } : null}
+        />
       </div>
 
       {/* Table */}
