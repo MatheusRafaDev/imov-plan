@@ -9,6 +9,7 @@ namespace ImovPlan.Application.DTOs
         public decimal? ValorImovel { get; set; }
         public decimal? PercentualEntrada { get; set; }
         public decimal? PercentualCustosExtras { get; set; }
+        public decimal? MetaGeral { get; set; }
         public int? PrazoMaxMeses { get; set; }
         public string? DataInicio { get; set; }
         public string? TipoInvestimento { get; set; }

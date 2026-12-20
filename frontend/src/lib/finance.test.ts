@@ -43,6 +43,7 @@ describe('finance.ts unit tests', () => {
   test('calcularMeta', () => {
     expect(calcularMeta({ valorImovel: 300000, percentualEntrada: 20, percentualCustosExtras: 5 })).toBe(75000);
     expect(calcularMeta({ valorImovel: 500000, percentualEntrada: 10, percentualCustosExtras: 0 })).toBe(50000);
+    expect(calcularMeta({ valorImovel: 300000, percentualEntrada: 20, percentualCustosExtras: 5, metaGeral: 90000 })).toBe(90000);
   });
 
   test('aliquotaIR', () => {

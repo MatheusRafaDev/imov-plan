@@ -55,7 +55,9 @@ function AtualizarSaldoGuardadoModalContent({
 
   const meta = useMemo(() => {
     if (!objetivo?.valorImovel) return 0;
-    return Number(objetivo.valorImovel) * (Number(objetivo.percentualEntrada ?? 0) + Number(objetivo.percentualCustosExtras ?? 0)) / 100;
+    return Number(objetivo.metaGeral || 0) > 0
+      ? Number(objetivo.metaGeral)
+      : Number(objetivo.valorImovel) * (Number(objetivo.percentualEntrada ?? 0) + Number(objetivo.percentualCustosExtras ?? 0)) / 100;
   }, [objetivo]);
 
   // Cálculos dinâmicos em tempo real conforme o usuário digita

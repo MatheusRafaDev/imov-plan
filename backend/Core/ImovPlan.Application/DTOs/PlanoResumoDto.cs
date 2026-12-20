@@ -12,6 +12,7 @@ namespace ImovPlan.Application.DTOs
         public string NomePlano { get; set; } = "Imóvel";
         public decimal ValorImovel { get; set; }
         public decimal PercentualEntrada { get; set; }
+        public decimal MetaGeral { get; set; }
         public int? PrazoMaxMeses { get; set; }
         public string? Estado { get; set; }
         public string? Cidade { get; set; }

@@ -152,6 +152,7 @@ export function usePlanLogic() {
       valorImovel: currentState.objetivo?.valorImovel,
       percentualEntrada: currentState.objetivo?.percentualEntrada,
       percentualCustosExtras: currentState.objetivo?.percentualCustosExtras,
+      metaGeral: currentState.objetivo?.metaGeral,
       tipoInvestimento: currentState.objetivo?.tipoInvestimento,
       prazoMaxMeses: currentState.objetivo?.prazoMaxMeses,
       dataInicio: toLocalDateIso(currentState.objetivo?.dataInicio) ?? undefined,

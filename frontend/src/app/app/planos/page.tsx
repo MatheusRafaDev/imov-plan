@@ -347,7 +347,7 @@ export default function PlanosPage() {
                 <div className="p-5 space-y-4">
                   {/* Saldo Atual & Progresso Hero */}
                   {sim ? (() => {
-                    const meta = sim.totalNecessario || (plano.valorImovel * (plano.percentualEntrada / 100));
+                    const meta = sim.totalNecessario || plano.metaGeral || (plano.valorImovel * (plano.percentualEntrada / 100));
                     const saldoAtual = extractSaldoAtual(sim) || sim.valorJaGuardado;
                     const percentualProgresso = meta > 0 ? Math.min(100, (saldoAtual / meta) * 100) : 0;
 

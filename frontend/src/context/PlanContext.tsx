@@ -42,6 +42,7 @@ export type PlanoResumo = {
   nomePlano: string;
   valorImovel: number;
   percentualEntrada: number;
+  metaGeral?: number;
   prazoMaxMeses: number | null;
   estado?: string;
   cidade?: string;
@@ -55,6 +56,7 @@ export type PlanoDraftPayload = {
     valorImovel: number;
     percentualEntrada: number;
     percentualCustosExtras: number;
+    metaGeral?: number;
     valorJaGuardado: number;
     taxaCdiAnual: number;
     percentualCdi: number;

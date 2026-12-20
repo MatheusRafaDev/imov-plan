@@ -161,6 +161,7 @@ namespace ImovPlan.API.Controllers
                     ValorImovel = planejamento.ValorImovel,
                     PercentualEntrada = planejamento.PercentualEntrada,
                     PercentualCustosExtras = planejamento.PercentualCustosExtras,
+                    MetaGeral = planejamento.MetaGeral,
                     ValorJaGuardado = planejamento.ValorJaGuardado,
                     PrazoMaxMeses = planejamento.PrazoMaxMeses,
                     TaxaCdiAnual = planejamento.TaxaCdiAnual,
@@ -184,6 +185,9 @@ namespace ImovPlan.API.Controllers
                 if (request.PercentualCustosExtras.HasValue && request.PercentualCustosExtras.Value >= 0m)
                     simPlanejamento.PercentualCustosExtras = request.PercentualCustosExtras.Value;
 
+                if (request.MetaGeral.HasValue && request.MetaGeral.Value >= 0m)
+                    simPlanejamento.MetaGeral = request.MetaGeral.Value;
+
                 if (request.PrazoMaxMeses.HasValue && request.PrazoMaxMeses.Value > 0)
                     simPlanejamento.PrazoMaxMeses = request.PrazoMaxMeses.Value;
 
@@ -199,7 +203,11 @@ namespace ImovPlan.API.Controllers
                 }
 
                 var totalNecessario = simPlanejamento.CustosCompra?.TotalNecessario ?? 0m;
-                if (simPlanejamento.ValorImovel.HasValue && (simPlanejamento.PercentualEntrada.HasValue || simPlanejamento.PercentualCustosExtras.HasValue))
+                if (simPlanejamento.MetaGeral.GetValueOrDefault() > 0m)
+                {
+                    totalNecessario = simPlanejamento.MetaGeral!.Value;
+                }
+                else if (simPlanejamento.ValorImovel.HasValue && (simPlanejamento.PercentualEntrada.HasValue || simPlanejamento.PercentualCustosExtras.HasValue))
                 {
                     var entrada = (simPlanejamento.ValorImovel.Value * (simPlanejamento.PercentualEntrada ?? 20m)) / 100m;
                     var extras = (simPlanejamento.ValorImovel.Value * (simPlanejamento.PercentualCustosExtras ?? 0m)) / 100m;

@@ -28,6 +28,7 @@ export type SimInput = {
   valorImovel: number;
   percentualEntrada: number; // ex 20
   percentualCustosExtras: number; // ex 5 (ITBI+escritura+registro estimado)
+  metaGeral?: number;
   valorJaGuardado: number;
   aporteMensalTotal: number; // soma dos aportes do casal
   aportesRegularesEditados?: Record<number, number>; // mes -> novo aporte
@@ -122,7 +123,8 @@ export function calcularCustosExtras(valorImovel: number, percentualCustosExtras
   return (valorImovel * percentualCustosExtras) / 100;
 }
 
-export function calcularMeta(input: Pick<SimInput, "valorImovel" | "percentualEntrada" | "percentualCustosExtras">) {
+export function calcularMeta(input: Pick<SimInput, "valorImovel" | "percentualEntrada" | "percentualCustosExtras" | "metaGeral">) {
+  if (Number(input.metaGeral || 0) > 0) return Number(input.metaGeral);
   return calcularEntrada(input.valorImovel, input.percentualEntrada) + calcularCustosExtras(input.valorImovel, input.percentualCustosExtras);
 }
 

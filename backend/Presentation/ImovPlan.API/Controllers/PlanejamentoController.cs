@@ -82,7 +82,9 @@ namespace ImovPlan.API.Controllers
             var percentualEntrada = created.PercentualEntrada ?? 0m;
             var percentualCustosExtras = created.PercentualCustosExtras ?? 0m;
             var valorEntrada = _calculoService.CalcularEntrada(valorImovel, percentualEntrada);
-            var totalNecessario = valorEntrada + (valorImovel * percentualCustosExtras / 100m);
+            var totalNecessario = created.MetaGeral.GetValueOrDefault() > 0m
+                ? created.MetaGeral!.Value
+                : valorEntrada + (valorImovel * percentualCustosExtras / 100m);
 
             created.CustosCompra = new CustosCompra
             {
@@ -119,7 +121,9 @@ namespace ImovPlan.API.Controllers
             var percentualEntrada = planejamento.PercentualEntrada ?? 0m;
             var percentualCustosExtras = planejamento.PercentualCustosExtras ?? 0m;
             var valorEntrada = _calculoService.CalcularEntrada(valorImovel, percentualEntrada);
-            var totalNecessario = valorEntrada + (valorImovel * percentualCustosExtras / 100m);
+            var totalNecessario = planejamento.MetaGeral.GetValueOrDefault() > 0m
+                ? planejamento.MetaGeral!.Value
+                : valorEntrada + (valorImovel * percentualCustosExtras / 100m);
 
             planejamento.CustosCompra = new CustosCompra
             {

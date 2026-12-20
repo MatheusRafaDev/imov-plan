@@ -77,6 +77,7 @@ namespace ImovPlan.Infrastructure.Repositories
                 existing.ValorImovel = planejamento.ValorImovel;
                 existing.PercentualEntrada = planejamento.PercentualEntrada;
                 existing.PercentualCustosExtras = planejamento.PercentualCustosExtras;
+                existing.MetaGeral = planejamento.MetaGeral;
                 existing.ValorJaGuardado = planejamento.ValorJaGuardado;
                 existing.PrazoMaxMeses = planejamento.PrazoMaxMeses;
                 existing.TaxaCdiAnual = planejamento.TaxaCdiAnual;

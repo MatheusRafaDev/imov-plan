@@ -62,7 +62,8 @@ namespace ImovPlan.Application.Tests
                 {
                     ValorImovel = 500000m,
                     PercentualEntrada = 20m,
-                    PercentualCustosExtras = 4m
+                    PercentualCustosExtras = 4m,
+                    MetaGeral = 150000m
                 }
             };
 
@@ -72,6 +73,7 @@ namespace ImovPlan.Application.Tests
             Assert.Equal(10000m, plano!.CustosCompra!.CustoITBI);
             Assert.Equal(5000m, plano.CustosCompra.CustoEscritura);
             Assert.Equal(2500m, plano.CustosCompra.CustoRegistro);
+            Assert.Equal(150000m, plano.CustosCompra.TotalNecessario);
         }
 
         [Fact]

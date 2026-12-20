@@ -246,7 +246,8 @@ export async function exportPlanToExcel(options: ExportPlanOptions): Promise<voi
       : 0;
   const valorEntrada = (valorImovel * percEntrada) / 100;
   const valorCustos = (valorImovel * percCustos) / 100;
-  const metaTotal = summary?.totalNecessario ?? valorEntrada + valorCustos;
+  const metaTotal = summary?.totalNecessario
+    ?? (Number(objetivo.metaGeral || 0) > 0 ? Number(objetivo.metaGeral) : valorEntrada + valorCustos);
   const valorJaGuardado = Number(backendData.valorJaGuardado ?? objetivo.valorJaGuardado ?? 0);
   const taxaCdi =
     objetivo.taxaCdiAnual !== undefined && objetivo.taxaCdiAnual !== null && objetivo.taxaCdiAnual !== ""

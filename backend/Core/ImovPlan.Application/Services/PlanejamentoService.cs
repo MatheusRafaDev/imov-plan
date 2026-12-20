@@ -75,6 +75,7 @@ namespace ImovPlan.Application.Services
                 NomePlano = string.IsNullOrWhiteSpace(p.NomePlano) ? "Imóvel" : p.NomePlano,
                 ValorImovel = p.ValorImovel ?? 0m,
                 PercentualEntrada = p.PercentualEntrada ?? 0m,
+                MetaGeral = p.MetaGeral ?? 0m,
                 PrazoMaxMeses = p.PrazoMaxMeses,
                 Estado = p.Estado,
                 Cidade = p.Cidade,
@@ -196,6 +197,7 @@ namespace ImovPlan.Application.Services
                     existingPlanejamento.ValorImovel = o.ValorImovel;
                     existingPlanejamento.PercentualEntrada = o.PercentualEntrada;
                     existingPlanejamento.PercentualCustosExtras = o.PercentualCustosExtras;
+                    existingPlanejamento.MetaGeral = o.MetaGeral;
                     existingPlanejamento.ValorJaGuardado = o.ValorJaGuardado;
                     existingPlanejamento.TaxaCdiAnual = o.TaxaCdiAnual;
                     existingPlanejamento.PercentualCdi = o.PercentualCdi;
@@ -217,7 +219,9 @@ namespace ImovPlan.Application.Services
                     var custoITBI = o.ValorImovel * (parametros?.CustoItbiPadrao ?? 0.02m);
                     var custoEscritura = o.ValorImovel * (parametros?.CustoEscrituraPadrao ?? 0.01m);
                     var custoRegistro = o.ValorImovel * (parametros?.CustoRegistroPadrao ?? 0.005m);
-                    var totalNecessario = valorEntrada + (o.ValorImovel * o.PercentualCustosExtras / 100m);
+                    var totalNecessario = o.MetaGeral > 0m
+                        ? o.MetaGeral
+                        : valorEntrada + (o.ValorImovel * o.PercentualCustosExtras / 100m);
 
                     if (existingPlanejamento.CustosCompra != null)
                     {
@@ -686,6 +690,7 @@ namespace ImovPlan.Application.Services
                     ValorImovel = planejamento.ValorImovel ?? 0m,
                     PercentualEntrada = planejamento.PercentualEntrada ?? 0m,
                     PercentualCustosExtras = planejamento.PercentualCustosExtras ?? 0m,
+                    MetaGeral = planejamento.MetaGeral ?? 0m,
                     ValorJaGuardado = valorJaGuardado,
                     TaxaCdiAnual = planejamento.TaxaCdiAnual ?? 0m,
                     PercentualCdi = planejamento.PercentualCdi ?? 0m,

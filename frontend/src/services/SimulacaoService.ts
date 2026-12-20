@@ -64,6 +64,7 @@ export interface SimulacaoRequestPayload {
   valorImovel?: number;
   percentualEntrada?: number;
   percentualCustosExtras?: number;
+  metaGeral?: number;
   tipoInvestimento?: string;
   prazoMaxMeses?: number;
   dataInicio?: string;

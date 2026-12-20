@@ -49,6 +49,7 @@ type ImovelForm = {
   data_fim: string;
   valor_ja_guardado: number | "";
   percentual_custos_extras: number | "";
+  meta_geral: number | "";
   estado: string;
   cidade: string;
 };
@@ -61,6 +62,7 @@ const formInicial = (): ImovelForm => ({
   data_fim: "",
   valor_ja_guardado: 0,
   percentual_custos_extras: 0,
+  meta_geral: 0,
   estado: "SP",
   cidade: "São Paulo",
 });
@@ -83,6 +85,7 @@ const formDoObjetivo = (objetivo: Partial<SimInput> | null): ImovelForm => {
     data_fim: normalizeDataFim(inicio, fim),
     valor_ja_guardado: objetivo.valorJaGuardado || 0,
     percentual_custos_extras: objetivo.percentualCustosExtras || 0,
+    meta_geral: objetivo.metaGeral || 0,
     estado: objetivo.estado || "SP",
     cidade: objetivo.cidade || "São Paulo",
   };
@@ -135,24 +138,35 @@ export default function ObjetivoPage() {
   const pctCustos = Number(form.percentual_custos_extras) || 0;
   const entrada = valorImovel * pctEntrada / 100;
   const custos = valorImovel * pctCustos / 100;
-  const meta = entrada + custos;
+  const metaBase = entrada + custos;
+  const metaGeralInformada = Number(form.meta_geral) || 0;
+  const meta = metaGeralInformada >= metaBase ? metaGeralInformada : metaBase;
   const falta = Math.max(0, meta - (Number(form.valor_ja_guardado) || 0));
 
   const itbiInfo = calcularCustosITBI(Number(form.valor_imovel) || 0, form.estado, form.cidade);
   const cidadesDoEstado = cidadesPorEstado[form.estado] || [];
 
-  const objetivoFromForm = (nextForm: ImovelForm) => ({
-    ...(objetivo ?? {}),
-    nomePlano: nextForm.nome.trim() === "" ? "Imóvel" : nextForm.nome.trim(),
-    valorImovel: Number(nextForm.valor_imovel) || 0,
-    percentualEntrada: Number(nextForm.percentual_entrada) || 0,
-    percentualCustosExtras: Number(nextForm.percentual_custos_extras) || 0,
-    valorJaGuardado: Number(nextForm.valor_ja_guardado) || 0,
-    dataInicio: nextForm.data_inicio ? new Date(`${nextForm.data_inicio}T12:00:00`) : undefined,
-    prazoMaxMeses: nextForm.data_fim ? mesesEntre(nextForm.data_inicio, nextForm.data_fim) : 0,
-    estado: nextForm.estado,
-    cidade: nextForm.cidade,
-  });
+  const objetivoFromForm = (nextForm: ImovelForm) => {
+    const valorImovelForm = Number(nextForm.valor_imovel) || 0;
+    const percentualEntradaForm = Number(nextForm.percentual_entrada) || 0;
+    const percentualCustosForm = Number(nextForm.percentual_custos_extras) || 0;
+    const metaBaseForm = valorImovelForm * (percentualEntradaForm + percentualCustosForm) / 100;
+    const metaGeralForm = Number(nextForm.meta_geral) || 0;
+
+    return {
+      ...(objetivo ?? {}),
+      nomePlano: nextForm.nome.trim() === "" ? "Imóvel" : nextForm.nome.trim(),
+      valorImovel: valorImovelForm,
+      percentualEntrada: percentualEntradaForm,
+      percentualCustosExtras: percentualCustosForm,
+      metaGeral: metaGeralForm >= metaBaseForm ? metaGeralForm : 0,
+      valorJaGuardado: Number(nextForm.valor_ja_guardado) || 0,
+      dataInicio: nextForm.data_inicio ? new Date(`${nextForm.data_inicio}T12:00:00`) : undefined,
+      prazoMaxMeses: nextForm.data_fim ? mesesEntre(nextForm.data_inicio, nextForm.data_fim) : 0,
+      estado: nextForm.estado,
+      cidade: nextForm.cidade,
+    };
+  };
 
   const updateForm = (patch: Partial<typeof form>, syncObjective = false) => {
     const patchedForm = { ...form, ...patch };
@@ -394,7 +408,21 @@ export default function ObjetivoPage() {
                     <span>Estimativa Total:</span>
                     <span className="text-accent">{brl(itbiInfo.total)} ({itbiInfo.percentualTotal.toFixed(2)}%)</span>
                   </div>
+
                 </div>
+              </div>
+
+              <div className="space-y-2 p-3.5 rounded-xl bg-accent/5 border border-accent/20">
+                <Label className="text-muted-foreground text-xs">Meta geral do projeto</Label>
+                <MoneyInput
+                  variant="money"
+                  min={metaBase}
+                  value={meta}
+                  onChange={(v) => updateForm({ meta_geral: v === "" ? 0 : v }, true)}
+                />
+                <p className="text-xs text-muted-foreground">
+                  Defina o valor final que você quer juntar. A meta começa em <strong className="text-foreground">{brl(metaBase)}</strong> e pode ser aumentada.
+                </p>
               </div>
             </div>
           </Card>
@@ -405,9 +433,9 @@ export default function ObjetivoPage() {
             <div className="absolute -right-10 -top-10 h-40 w-40 bg-accent/20 rounded-full blur-3xl group-hover:bg-accent/30 transition-colors duration-700" />
 
             <div className="relative z-10">
-              <p className="text-sm uppercase tracking-widest text-primary-foreground/70 font-medium">Meta Total de Compra</p>
+              <p className="text-sm uppercase tracking-widest text-primary-foreground/70 font-medium">Meta Geral do Projeto</p>
               <p className="font-display text-3xl mt-1 mb-0.5">{brl(meta)}</p>
-              <p className="text-xs text-primary-foreground/60 mb-4">Soma da Entrada + Custos Extras</p>
+              <p className="text-xs text-primary-foreground/60 mb-4">Valor final escolhido para o projeto</p>
 
               <div className="grid grid-cols-2 gap-4 pt-4 border-t border-white/10">
                 <div>
@@ -416,13 +444,22 @@ export default function ObjetivoPage() {
                   </p>
               <p className="font-display text-xl sm:text-2xl">{brl(entrada)}</p>
                 </div>
+
                 <div>
                   <p className="text-xs text-primary-foreground/60 mb-1 flex items-center gap-1.5">
                     <Settings2 className="h-3 w-3" /> Custos ({form.percentual_custos_extras}%)
                   </p>
                   <p className="font-display text-xl sm:text-2xl">{brl(custos)}</p>
                 </div>
+
               </div>
+
+              {meta > metaBase && (
+                <div className="mt-3 pt-3 border-t border-white/10 flex items-center justify-between text-xs text-primary-foreground/75">
+                  <span>Valor adicional da meta:</span>
+                  <span className="font-semibold text-white num">{brl(meta - metaBase)}</span>
+                </div>
+              )}
 
               {valorImovel > entrada && (
                 <div className="mt-3 pt-3 border-t border-white/10 flex items-center justify-between text-xs text-primary-foreground/75">

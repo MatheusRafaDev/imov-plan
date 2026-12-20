@@ -8,6 +8,7 @@ namespace ImovPlan.Application.DTOs
         public decimal ValorImovel { get; set; }
         public decimal PercentualEntrada { get; set; }
         public decimal PercentualCustosExtras { get; set; }
+        public decimal MetaGeral { get; set; }
         public decimal ValorJaGuardado { get; set; }
         public decimal AporteMensalTotal { get; set; }
         public decimal TaxaCdiAnual { get; set; }

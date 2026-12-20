@@ -27,6 +27,10 @@ namespace ImovPlan.Domain.Entities
         [BsonRepresentation(BsonType.Decimal128)]
         public decimal? PercentualCustosExtras { get; set; } = 0m;
 
+        [BsonElement("metaGeral")]
+        [BsonRepresentation(BsonType.Decimal128)]
+        public decimal? MetaGeral { get; set; } = 0m;
+
         [BsonElement("valorJaGuardado")]
         [BsonRepresentation(BsonType.Decimal128)]
         public decimal? ValorJaGuardado { get; set; } = 0m;

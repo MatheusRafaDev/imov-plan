@@ -6,7 +6,7 @@ import { useModalAccessibility } from "@/hooks/useModalAccessibility";
 import { useRouter, usePathname } from "next/navigation";
 import { navPorCenario } from "@/components/AppShell";
 import { usePlanLogic } from "@/hooks/usePlanLogic";
-import { brl, rendimentoEstimadoMensal, aporteNecessarioParaPrazo, type Aporte } from "@/lib/finance";
+import { brl, calcularMeta, rendimentoEstimadoMensal, aporteNecessarioParaPrazo, type Aporte } from "@/lib/finance";
 import { getBrasiliaToday, toLocalDateIso } from "@/utils/dates";
 import { toast } from "sonner";
 import { Card } from "@/components/ui/card";
@@ -175,7 +175,12 @@ export default function PlanejamentoPage() {
   const totalGuardado = progressoAtual;
 
   const meta = objetivo?.valorImovel
-    ? Number(objetivo.valorImovel) * (Number(objetivo.percentualEntrada ?? 0) + Number(objetivo.percentualCustosExtras ?? 0)) / 100
+    ? calcularMeta({
+        valorImovel: Number(objetivo.valorImovel),
+        percentualEntrada: Number(objetivo.percentualEntrada ?? 0),
+        percentualCustosExtras: Number(objetivo.percentualCustosExtras ?? 0),
+        metaGeral: Number(objetivo.metaGeral ?? 0),
+      })
     : 0;
 
   const prazoMeses = objetivo?.prazoMaxMeses ?? 36;
@@ -193,6 +198,7 @@ export default function PlanejamentoPage() {
         valorImovel: Number(objetivo?.valorImovel) || 0,
         percentualEntrada: Number(objetivo?.percentualEntrada) || 0,
         percentualCustosExtras: Number(objetivo?.percentualCustosExtras) || 0,
+        metaGeral: Number(objetivo?.metaGeral) || 0,
         valorJaGuardado: totalGuardado,
         taxaCdiAnual: taxaCdiAnual,
         percentualCdi: Number(objetivo?.percentualCdi) || 100,
