@@ -17,8 +17,8 @@
       "meta": 75000,
       "atingiuMeta": true,
       "mesAtingiuMeta": 37,
-      "saldoFinal": 2627324.4358347463,
-      "totalInvestido": 550000
+      "saldoFinal": 76323.59334641485,
+      "totalInvestido": 65500
     }
   },
   {
@@ -45,8 +45,8 @@
       "meta": 125000,
       "atingiuMeta": true,
       "mesAtingiuMeta": 6,
-      "saldoFinal": 853404.3934384579,
-      "totalInvestido": 670000
+      "saldoFinal": 133538.5590354763,
+      "totalInvestido": 130000
     }
   },
   {
@@ -60,15 +60,15 @@
       "taxaCdiAnual": 8.5,
       "percentualCdi": 100,
       "aportesExtras": [],
-      "prazoMaxMeses": null,
+      "prazoMaxMeses": 600,
       "dataInicio": "2025-01-01"
     },
     "output": {
       "meta": 62500,
       "atingiuMeta": true,
       "mesAtingiuMeta": 94,
-      "saldoFinal": 67767.09616385307,
-      "totalInvestido": 50000
+      "saldoFinal": 62502.366104701105,
+      "totalInvestido": 47000
     }
   }
 ]

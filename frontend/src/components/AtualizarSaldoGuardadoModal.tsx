@@ -89,7 +89,6 @@ function AtualizarSaldoGuardadoModalContent({
         return {
           ...p,
           valorAtual: novoVal,
-          valorInicial: novoVal,
           dataValorAtual: dataIso,
         };
       });

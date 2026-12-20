@@ -65,6 +65,7 @@ namespace ImovPlan.Infrastructure.Data
             // level so legacy documents can be read and backfilled.
             modelBuilder.Entity<ParametrosFinanceiros>().Property(p => p.TaxaSelicAnualPadrao).IsRequired(false);
             modelBuilder.Entity<ParametrosFinanceiros>().Property(p => p.TaxaTrMensalPoupanca).IsRequired(false);
+            modelBuilder.Entity<Participante>().Property(p => p.MetaIndividual).IsRequired(false);
             modelBuilder.Entity<PontoInteresseCache>().OwnsMany(c => c.Resultados, r =>
             {
                 if (Database.ProviderName == "Microsoft.EntityFrameworkCore.InMemory")

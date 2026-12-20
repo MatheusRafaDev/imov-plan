@@ -600,7 +600,6 @@ export default function PessoaCard({
                   setSaldoEditado(val);
                   const numVal = val === "" ? 0 : val;
                   atualizarPessoa(p.id, {
-                    valorInicial: numVal,
                     valorAtual: numVal,
                     dataValorAtual: new Date().toISOString()
                   });
@@ -643,7 +642,6 @@ export default function PessoaCard({
           onClick={() => {
             if (typeof saldoEditado === "number" && saldoEditado !== p.valorAtual) {
               atualizarPessoa(p.id, {
-                valorInicial: saldoEditado,
                 valorAtual: saldoEditado,
                 dataValorAtual: new Date().toISOString()
               });

@@ -37,7 +37,7 @@ export type SimInput = {
   aportesExtras: Aporte[]; // datados
   prazoMaxMeses?: number; // referência frontend; o backend usa 360 como fallback
   respeitarPrazoMaximo?: boolean; // mantém o prazo informado na tabela mesmo após atingir a meta
-  mesesExtrasAposMeta?: number; // default 6, usado só para exibição
+  mesesExtrasAposMeta?: number; // legado; não adiciona meses após atingir a meta
   dataInicio?: Date;
   tipoInvestimento?: string; // ex "poupanca", "cdb_100", "tesouro_selic"
   cenario?: CenarioSimulacao; // default "realista"
@@ -699,9 +699,12 @@ export function simular(input: SimInput): SimResult {
   const valorEntrada = calcularEntrada(input.valorImovel, input.percentualEntrada);
   const faltava = Math.max(0, meta - input.valorJaGuardado);
   const taxaMes = taxaMensalEfetiva(taxaCdiEfetiva, input.percentualCdi);
-  const padding = input.mesesExtrasAposMeta ?? 6;
+  const padding = 0;
   const prazoOriginal = input.prazoMaxMeses ?? 600; // referência frontend; não é o fallback do backend
   let prazoMax = prazoOriginal;
+  let saldoNoMesAtingiu: number | null = null;
+  let totalInvestidoNoMesAtingiu: number | null = null;
+  let totalRetiradoNoMesAtingiu: number | null = null;
   let inicio: Date;
   if (typeof input.dataInicio === 'string' && input.dataInicio) {
     const isoMatch = (input.dataInicio as string).match(/^(\d{4})-(\d{2})-(\d{2})/);
@@ -774,6 +777,9 @@ export function simular(input: SimInput): SimResult {
     atingiuMeta = true;
     mesAtingiu = 0;
     dataAtingiu = safeStartIso;
+    saldoNoMesAtingiu = saldo;
+    totalInvestidoNoMesAtingiu = totalInvestido;
+    totalRetiradoNoMesAtingiu = totalRetirado;
     prazoMax = input.respeitarPrazoMaximo
       ? Math.max(prazoOriginal, padding)
       : Math.min(prazoOriginal, padding);
@@ -844,6 +850,9 @@ export function simular(input: SimInput): SimResult {
       atingiuMeta = true;
       mesAtingiu = mes;
       dataAtingiu = dataRef.toISOString();
+      saldoNoMesAtingiu = saldo;
+      totalInvestidoNoMesAtingiu = totalInvestido;
+      totalRetiradoNoMesAtingiu = totalRetirado;
       prazoMax = input.respeitarPrazoMaximo
         ? Math.max(prazoOriginal, mes + padding)
         : Math.min(prazoOriginal + padding, mes + padding);
@@ -891,10 +900,12 @@ export function simular(input: SimInput): SimResult {
     atingiuMeta,
     mesAtingiuMeta: mesAtingiu,
     dataAtingiuMeta: dataAtingiu,
-    saldoFinal: rows[rows.length - 1]?.saldoAcumulado ?? input.valorJaGuardado,
-    totalInvestido: rows[rows.length - 1]?.totalInvestido ?? input.valorJaGuardado,
-    totalRetirado,
-    lucroLiquido: (rows[rows.length - 1]?.saldoAcumulado ?? input.valorJaGuardado) - (rows[rows.length - 1]?.totalInvestido ?? input.valorJaGuardado),
+    saldoFinal: saldoNoMesAtingiu ?? rows[rows.length - 1]?.saldoAcumulado ?? input.valorJaGuardado,
+    totalInvestido: totalInvestidoNoMesAtingiu ?? rows[rows.length - 1]?.totalInvestido ?? input.valorJaGuardado,
+    totalRetirado: totalRetiradoNoMesAtingiu ?? totalRetirado,
+    lucroLiquido:
+      (saldoNoMesAtingiu ?? rows[rows.length - 1]?.saldoAcumulado ?? input.valorJaGuardado)
+      - (totalInvestidoNoMesAtingiu ?? rows[rows.length - 1]?.totalInvestido ?? input.valorJaGuardado),
     cenario,
     sugestoes,
   };

@@ -306,6 +306,41 @@ describe("usePlanLogic - progressoAtual, salvamento e integração", () => {
     );
   });
 
+  it("calcularBackend usa o tipo de investimento da pessoa quando o plano não tem tipo definido", async () => {
+    const { SimulacaoService } = await import("@/services/SimulacaoService");
+    vi.mocked(SimulacaoService.calcularSimulacao).mockResolvedValue({ id: "sim-poupanca" } as any);
+
+    usePlanStore.getState().setPlanoId("plano-poupanca");
+    usePlanStore.getState().setObjetivo({
+      valorImovel: 250000,
+      percentualEntrada: 20,
+      percentualCustosExtras: 1.5,
+      tipoInvestimento: "",
+      valorJaGuardado: 41700,
+      prazoMaxMeses: 10,
+    });
+    usePlanStore.getState().setPessoas([{
+      id: "p1",
+      nome: "Matheus",
+      renda_mensal: 3300,
+      renda_complementar: 0,
+      gastos_mensais: 1400,
+      aporte_mensal: 1900,
+      valorInicial: 25700,
+      tipoInvestimento: "poupanca",
+    }]);
+
+    const { result } = renderHook(() => usePlanLogic(), { wrapper });
+    await act(async () => {
+      await result.current.calcularBackend("plano-poupanca");
+    });
+
+    expect(SimulacaoService.calcularSimulacao).toHaveBeenCalledWith(
+      "plano-poupanca",
+      expect.objectContaining({ tipoInvestimento: "poupanca" })
+    );
+  });
+
   it("não cria checkpoint quando valor atual é apenas a cópia do saldo inicial", async () => {
     const { SimulacaoService } = await import("@/services/SimulacaoService");
     vi.mocked(SimulacaoService.calcularSimulacao).mockResolvedValue({ id: "sim-checkpoint" } as any);
@@ -324,6 +359,28 @@ describe("usePlanLogic - progressoAtual, salvamento e integração", () => {
     expect(payload?.aportesMensais[0]).toMatchObject({ pessoaId: "p1", valor: 1900 });
     expect(payload?.aportesMensais[0]).not.toHaveProperty("valorAtual");
     expect(payload?.aportesMensais[0]).not.toHaveProperty("dataValorAtual");
+  });
+
+  it("cria checkpoint quando valor atual diverge do saldo inicial", async () => {
+    const { SimulacaoService } = await import("@/services/SimulacaoService");
+    vi.mocked(SimulacaoService.calcularSimulacao).mockResolvedValue({ id: "sim-checkpoint" } as any);
+
+    usePlanStore.getState().setPlanoId("plano-checkpoint");
+    usePlanStore.getState().setPessoas([{
+      id: "p1", nome: "Matheus", renda_mensal: 0, renda_complementar: 0,
+      gastos_mensais: 0, aporte_mensal: 1900, valorInicial: 25700,
+      valorAtual: 34186, dataValorAtual: "2026-12-20",
+    }]);
+
+    const { result } = renderHook(() => usePlanLogic(), { wrapper });
+    await act(async () => { await result.current.calcularBackend("plano-checkpoint"); });
+
+    const payload = vi.mocked(SimulacaoService.calcularSimulacao).mock.calls.at(-1)?.[1];
+    expect(payload?.aportesMensais[0]).toMatchObject({
+      pessoaId: "p1",
+      valorAtual: 34186,
+      dataValorAtual: "2026-12-20",
+    });
   });
 
   it("calcularBackend formata dataInicio (Date) e datas de aportesExtras como yyyy-MM-dd", async () => {

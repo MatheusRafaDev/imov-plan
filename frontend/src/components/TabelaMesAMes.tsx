@@ -619,7 +619,7 @@ export const TabelaMesAMes = React.memo(function TabelaMesAMes({
           novosLancamentosExtras.push({
             tipo: "retirada" as const,
             pessoaId: p.id,
-            pessoaNome: p.nome.split(" ")[0],
+            pessoaNome: p.nome,
             origem: "Ajuste de Saldo",
             motivo: "Ajuste de Saldo",
             valor: Math.abs(diff),
@@ -629,7 +629,7 @@ export const TabelaMesAMes = React.memo(function TabelaMesAMes({
           novosLancamentosExtras.push({
             tipo: "aporte" as const,
             pessoaId: p.id,
-            pessoaNome: p.nome.split(" ")[0],
+            pessoaNome: p.nome,
             origem: "Ajuste de Saldo",
             valor: diff,
             data: mesDataPrefix

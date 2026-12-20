@@ -36,7 +36,34 @@ namespace ImovPlan.Application.Services
             int stepAtual = 0)
         {
             var parametros = await _parametrosRepo.GetAtivoAsync();
+
+            // Fetch participants ensuring they belong to this planejamento (prevents IDOR)
+            var participantesDb = new Dictionary<string, Participante>();
+            var saldosIndividuais = new Dictionary<string, decimal>();
+            var aportesSnapshotPorPessoa = new Dictionary<string, decimal>();
+            var nomesIndividuais = new Dictionary<string, string>();
+
+            foreach (var p in await _participanteRepo.ResolverDoPlanoAsync(planejamento))
+            {
+                participantesDb[p.Id] = p;
+                var saldoInicial = p.ValorAtual ?? p.PatrimonioInicial?.Valor ?? 0m;
+                saldosIndividuais[p.Id] = saldoInicial;
+                aportesSnapshotPorPessoa[p.Id] = p.AporteMensal;
+                nomesIndividuais[p.Id] = p.Nome ?? string.Empty;
+            }
+
             var tipoInv = (request.TipoInvestimento ?? planejamento.TipoInvestimento ?? string.Empty).Trim().ToLowerInvariant();
+            if (string.IsNullOrWhiteSpace(tipoInv))
+            {
+                var tiposParticipantes = participantesDb.Values
+                    .Select(p => p.PatrimonioInicial?.TipoInvestimento)
+                    .Where(t => !string.IsNullOrWhiteSpace(t))
+                    .Select(t => t!.Trim().ToLowerInvariant())
+                    .Distinct(StringComparer.Ordinal)
+                    .ToList();
+                if (tiposParticipantes.Count == 1)
+                    tipoInv = tiposParticipantes[0];
+            }
             var percentualDoTipo = parametros.Investimentos?
                 .FirstOrDefault(i => string.Equals(i.Tipo, tipoInv, StringComparison.OrdinalIgnoreCase))?.PercentualCdi;
             var percentualCdi = request.PercentualCdi > 0
@@ -58,21 +85,6 @@ namespace ImovPlan.Application.Services
             var taxaMensal = tipoInv == "poupanca"
                 ? CalcularTaxaMensalPoupanca(parametros, taxaCdiEfetiva)
                 : (decimal)(Math.Pow((double)(1 + taxaAnualEfetiva), 1.0 / 12.0) - 1);
-
-            // Fetch participants ensuring they belong to this planejamento (prevents IDOR)
-            var participantesDb = new Dictionary<string, Participante>();
-            var saldosIndividuais = new Dictionary<string, decimal>();
-            var aportesSnapshotPorPessoa = new Dictionary<string, decimal>();
-            var nomesIndividuais = new Dictionary<string, string>();
-
-            foreach (var p in await _participanteRepo.ResolverDoPlanoAsync(planejamento))
-            {
-                participantesDb[p.Id] = p;
-                var saldoInicial = p.ValorAtual ?? p.PatrimonioInicial?.Valor ?? 0m;
-                saldosIndividuais[p.Id] = saldoInicial;
-                aportesSnapshotPorPessoa[p.Id] = p.AporteMensal;
-                nomesIndividuais[p.Id] = p.Nome ?? string.Empty;
-            }
 
             var aportesMensaisRequest = request.AportesMensais ?? new List<AporteMensalDto>();
             var dataInicio = planejamento.DataInicio ?? DateTime.UtcNow;
@@ -172,6 +184,9 @@ namespace ImovPlan.Application.Services
                 : parametros.PrazoFinanciamentoPadraoMeses;
             var limiteMeses = limiteMesesOriginal;
             var totalRetiradoAcumulado = 0m;
+            decimal? saldoNoMesAtingiu = null;
+            decimal? totalInvestidoNoMesAtingiu = null;
+            decimal? totalRetiradoNoMesAtingiu = null;
 
             // Aportes extras e retiradas do Mês 0 (competência da DataInicio)
             var aportesExtrasRequest = request.AportesExtras ?? new List<AporteExtraDto>();
@@ -285,10 +300,9 @@ namespace ImovPlan.Application.Services
             {
                 mesAtingiu = 0;
                 dataAtingiu = dataInicio;
-                var horizonteAposMeta = 6;
-                limiteMeses = temPrazoUsuario
-                    ? Math.Max(limiteMesesOriginal, horizonteAposMeta)
-                    : Math.Min(limiteMeses, horizonteAposMeta);
+                saldoNoMesAtingiu = saldoConjunto;
+                totalInvestidoNoMesAtingiu = totalInvestido;
+                totalRetiradoNoMesAtingiu = totalRetiradoAcumulado;
             }
 
             var isIsentoIr = tipoInv == "lci_lca" || tipoInv == "poupanca";
@@ -503,19 +517,18 @@ namespace ImovPlan.Application.Services
                 {
                     mesAtingiu = meses;
                     dataAtingiu = dataReferencia;
-                    var horizonteAposMeta = meses + 6;
-                    limiteMeses = temPrazoUsuario
-                        ? Math.Max(limiteMesesOriginal, horizonteAposMeta)
-                        : Math.Min(limiteMeses, horizonteAposMeta);
+                    saldoNoMesAtingiu = saldoConjunto;
+                    totalInvestidoNoMesAtingiu = totalInvestido;
+                    totalRetiradoNoMesAtingiu = totalRetiradoAcumulado;
                 }
             }
 
             resultado.MesesParaAtingir = mesAtingiu ?? meses;
             resultado.DataPrevistaAlvo = dataAtingiu ?? dataReferencia;
-            resultado.TotalAcumulado = saldoConjunto;
-            resultado.TotalInvestido = totalInvestido;
-            resultado.TotalRetirado = totalRetiradoAcumulado;
-            resultado.LucroLiquido = saldoConjunto - totalInvestido;
+            resultado.TotalAcumulado = saldoNoMesAtingiu ?? saldoConjunto;
+            resultado.TotalInvestido = totalInvestidoNoMesAtingiu ?? totalInvestido;
+            resultado.TotalRetirado = totalRetiradoNoMesAtingiu ?? totalRetiradoAcumulado;
+            resultado.LucroLiquido = resultado.TotalAcumulado - resultado.TotalInvestido;
 
             // Persistir registro da simulação protegido por lock por planejamento
             var persistLock = _persistLocks.GetOrAdd(planejamento.Id, _ => new SemaphoreSlim(1, 1));

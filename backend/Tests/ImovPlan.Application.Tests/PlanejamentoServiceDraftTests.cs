@@ -82,6 +82,107 @@ namespace ImovPlan.Application.Tests
         }
 
         [Fact]
+        public async Task UpdateDraftAsync_ReferenciaOrfaUnica_DeveMigrarParaPessoaSemEdicao()
+        {
+            var options = new DbContextOptionsBuilder<AppDbContext>()
+                .UseInMemoryDatabase(databaseName: Guid.NewGuid().ToString())
+                .Options;
+
+            using var context = new AppDbContext(options);
+            var planRepo = new PlanejamentoRepository(context);
+            var partRepo = new ParticipanteRepository(context);
+            var extraRepo = new AporteExtraRepository(context);
+            var histRepo = new HistoricoAporteRepository(context);
+            var gastoRepo = new GastoDetalhadoRepository(context);
+            var paramRepo = new Mock<IParametrosFinanceirosRepository>();
+            paramRepo.Setup(r => r.GetAtivoAsync()).ReturnsAsync((ParametrosFinanceiros)null!);
+            var simRepo = new Mock<IHistoricoSimulacaoRepository>().Object;
+            var planId = ObjectId.GenerateNewId().ToString();
+            var userId = ObjectId.GenerateNewId().ToString();
+            var matheusId = ObjectId.GenerateNewId().ToString();
+            var rayaneId = ObjectId.GenerateNewId().ToString();
+            var orphanId = ObjectId.GenerateNewId().ToString();
+
+            context.Planejamentos.Add(new Planejamento
+            {
+                Id = planId,
+                UsuarioId = userId,
+                ParticipantesIds = new List<string> { matheusId, rayaneId }
+            });
+            context.Participantes.AddRange(
+                new Participante { Id = matheusId, PlanejamentoId = planId, Nome = "Matheus" },
+                new Participante { Id = rayaneId, PlanejamentoId = planId, Nome = "Rayane" });
+            await context.SaveChangesAsync();
+
+            var service = new PlanejamentoService(
+                planRepo, partRepo, extraRepo, histRepo, gastoRepo, paramRepo.Object, simRepo,
+                NullLogger<PlanejamentoService>.Instance);
+            var draft = new PlanoDraftDto
+            {
+                Pessoas = new List<PessoaDraftDto>
+                {
+                    new() { Id = matheusId, Nome = "Matheus" },
+                    new() { Id = rayaneId, Nome = "Rayane" }
+                },
+                AportesRegularesEditadosPorPessoa = new Dictionary<string, Dictionary<int, decimal>>
+                {
+                    { matheusId, new Dictionary<int, decimal> { { 1, 1900m } } },
+                    { orphanId, new Dictionary<int, decimal> { { 3, 200m } } }
+                }
+            };
+
+            Assert.True(await service.UpdateDraftAsync(planId, draft, userId));
+
+            var loaded = await service.GetDraftAsync(planId, userId);
+            Assert.Equal(200m, loaded!.AportesRegularesEditadosPorPessoa![rayaneId][3]);
+            Assert.False(loaded.AportesRegularesEditadosPorPessoa.ContainsKey(orphanId));
+        }
+
+        [Fact]
+        public async Task UpdateDraftAsync_ParametrosComZeros_DeveUsarCustosPadrao()
+        {
+            var options = new DbContextOptionsBuilder<AppDbContext>()
+                .UseInMemoryDatabase(databaseName: Guid.NewGuid().ToString())
+                .Options;
+
+            using var context = new AppDbContext(options);
+            var planRepo = new PlanejamentoRepository(context);
+            var partRepo = new ParticipanteRepository(context);
+            var extraRepo = new AporteExtraRepository(context);
+            var histRepo = new HistoricoAporteRepository(context);
+            var gastoRepo = new GastoDetalhadoRepository(context);
+            var paramRepo = new Mock<IParametrosFinanceirosRepository>();
+            paramRepo.Setup(r => r.GetAtivoAsync()).ReturnsAsync(new ParametrosFinanceiros
+            {
+                CustoItbiPadrao = 0m,
+                CustoEscrituraPadrao = 0m,
+                CustoRegistroPadrao = 0m
+            });
+            var simRepo = new Mock<IHistoricoSimulacaoRepository>().Object;
+            var planId = ObjectId.GenerateNewId().ToString();
+            var userId = ObjectId.GenerateNewId().ToString();
+            context.Planejamentos.Add(new Planejamento { Id = planId, UsuarioId = userId });
+            await context.SaveChangesAsync();
+
+            var service = new PlanejamentoService(
+                planRepo, partRepo, extraRepo, histRepo, gastoRepo, paramRepo.Object, simRepo,
+                NullLogger<PlanejamentoService>.Instance);
+            Assert.True(await service.UpdateDraftAsync(planId, new PlanoDraftDto
+            {
+                Objetivo = new ObjetivoDraftDto
+                {
+                    ValorImovel = 500000m,
+                    PercentualEntrada = 20m
+                }
+            }, userId));
+
+            var plano = await planRepo.GetByIdAsync(planId);
+            Assert.Equal(10000m, plano!.CustosCompra!.CustoITBI);
+            Assert.Equal(5000m, plano.CustosCompra.CustoEscritura);
+            Assert.Equal(2500m, plano.CustosCompra.CustoRegistro);
+        }
+
+        [Fact]
         public async Task UpdateDraftAsync_SemParametros_DeveUsarFallbacksAlinhados()
         {
             var options = new DbContextOptionsBuilder<AppDbContext>()

@@ -103,16 +103,16 @@ describe('finance.ts unit tests', () => {
     expect(res.meta).toBe(75000);
     expect(res.atingiuMeta).toBe(true);
     expect(res.mesAtingiuMeta).toBe(50); // 50 * 1500 = 75000
-    // Sem a opção de manter o prazo, a simulação mostra seis meses após a meta.
-    expect(res.totalInvestido).toBe(84000); 
-    expect(res.saldoFinal).toBe(84000);
+    // O resumo permanece no mês em que a meta foi atingida.
+    expect(res.totalInvestido).toBe(75000);
+    expect(res.saldoFinal).toBe(75000);
   });
 
   test('totalMesMaisRendimentoLiquido soma contribuição e rendimento líquido', () => {
     expect(totalMesMaisRendimentoLiquido(28600, 4050.52)).toBe(32650.52);
   });
 
-  test('simular com mesesExtrasAposMeta: 0 não estende o prazo', () => {
+  test('simular não estende o prazo após atingir a meta', () => {
     const res = simular({
         valorImovel: 300000,
         percentualEntrada: 20,
@@ -123,13 +123,31 @@ describe('finance.ts unit tests', () => {
         percentualCdi: 100,
         aportesExtras: [],
         prazoMaxMeses: 360,
-        mesesExtrasAposMeta: 0,
         dataInicio: new Date()
     });
     
-    // A meta é atingida no mês 50; com padding zero, a simulação para nesse mês.
+    // A meta é atingida no mês 50; a simulação para nesse mês.
     expect(res.rows.length).toBe(51);
     expect(res.rows[res.rows.length - 1]?.mes).toBe(50);
+  });
+
+  test('resumo usa os valores do mês em que a meta foi atingida', () => {
+    const res = simular({
+      valorImovel: 300000,
+      percentualEntrada: 20,
+      percentualCustosExtras: 5,
+      valorJaGuardado: 10000,
+      aporteMensalTotal: 1500,
+      taxaCdiAnual: 10.5,
+      percentualCdi: 100,
+      aportesExtras: [],
+      prazoMaxMeses: 360,
+      dataInicio: new Date("2025-01-01T12:00:00"),
+    });
+
+    const mesMeta = res.rows.find(row => row.mes === res.mesAtingiuMeta);
+    expect(res.saldoFinal).toBe(mesMeta?.saldoAcumulado);
+    expect(res.totalInvestido).toBe(mesMeta?.totalInvestido);
   });
 
   test('aportes extras: offset de meses e mês 0', () => {

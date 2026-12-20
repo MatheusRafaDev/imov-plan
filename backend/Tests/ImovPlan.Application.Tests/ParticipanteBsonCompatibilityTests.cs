@@ -1,6 +1,8 @@
 using ImovPlan.Domain.Entities;
+using ImovPlan.Infrastructure.Data;
 using MongoDB.Bson;
 using MongoDB.Bson.Serialization;
+using Microsoft.EntityFrameworkCore;
 
 namespace ImovPlan.Application.Tests;
 
@@ -18,6 +20,22 @@ public class ParticipanteBsonCompatibilityTests
 
         Assert.Equal(planejamentoId.ToString(), participante.PlanejamentoId);
         Assert.Null(participante.PatrimonioInicial);
+        Assert.Null(participante.MetaIndividual);
+    }
+
+    [Fact]
+    public void MetaIndividual_IsOptionalInEfModel()
+    {
+        var options = new DbContextOptionsBuilder<AppDbContext>()
+            .UseInMemoryDatabase(databaseName: Guid.NewGuid().ToString())
+            .Options;
+
+        using var context = new AppDbContext(options);
+        var property = context.Model
+            .FindEntityType(typeof(Participante))!
+            .FindProperty(nameof(Participante.MetaIndividual))!;
+
+        Assert.True(property.IsNullable);
     }
 
     [Fact]

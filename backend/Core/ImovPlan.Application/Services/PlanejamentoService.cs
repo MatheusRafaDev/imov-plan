@@ -248,9 +248,12 @@ namespace ImovPlan.Application.Services
                     // Update CustosCompra subdocument directly in Planejamento
                     var parametros = await _parametrosRepo.GetAtivoAsync();
                     var valorEntrada = o.ValorImovel * o.PercentualEntrada / 100m;
-                    var custoITBI = o.ValorImovel * (parametros?.CustoItbiPadrao ?? 0.02m);
-                    var custoEscritura = o.ValorImovel * (parametros?.CustoEscrituraPadrao ?? 0.01m);
-                    var custoRegistro = o.ValorImovel * (parametros?.CustoRegistroPadrao ?? 0.005m);
+                    var custoItbiPadrao = parametros?.CustoItbiPadrao ?? 0m;
+                    var custoEscrituraPadrao = parametros?.CustoEscrituraPadrao ?? 0m;
+                    var custoRegistroPadrao = parametros?.CustoRegistroPadrao ?? 0m;
+                    var custoITBI = o.ValorImovel * (custoItbiPadrao > 0m ? custoItbiPadrao : 0.02m);
+                    var custoEscritura = o.ValorImovel * (custoEscrituraPadrao > 0m ? custoEscrituraPadrao : 0.01m);
+                    var custoRegistro = o.ValorImovel * (custoRegistroPadrao > 0m ? custoRegistroPadrao : 0.005m);
                     var totalNecessario = o.MetaGeral > 0m
                         ? o.MetaGeral
                         : valorEntrada + (o.ValorImovel * o.PercentualCustosExtras / 100m);
@@ -294,6 +297,7 @@ namespace ImovPlan.Application.Services
 
                 // ── Upsert Participantes FIRST so temporary frontend IDs (e.g., "p1") map to persisted IDs ──
                 var tempIdToRealId = new Dictionary<string, string>(StringComparer.Ordinal);
+                var orphanIdToRealId = new Dictionary<string, string>(StringComparer.Ordinal);
                 if (draftDto.Pessoas != null)
                 {
                     var existingPlanParticipantes = (await _participanteRepo.GetByPlanejamentoIdAsync(id)).ToList();
@@ -439,6 +443,38 @@ namespace ImovPlan.Application.Services
 
                     // Update planejamento reference list
                     existingPlanejamento.ParticipantesIds = keptParticipanteIds;
+
+                    // Migra referências órfãs de IDs antigos quando existe exatamente
+                    // uma pessoa atual sem edição e uma única referência órfã.
+                    if (draftDto.AportesRegularesEditadosPorPessoa != null)
+                    {
+                        var editKeys = draftDto.AportesRegularesEditadosPorPessoa.Keys.ToList();
+                        var orphanKeys = editKeys
+                            .Where(key => !keptParticipanteIds.Contains(key) &&
+                                          !tempIdToRealId.ContainsKey(key))
+                            .ToList();
+                        var mappedKeys = editKeys
+                            .Select(key => tempIdToRealId.TryGetValue(key, out var realId) ? realId : key)
+                            .Where(keptParticipanteIds.Contains)
+                            .ToHashSet(StringComparer.Ordinal);
+                        var unmatchedIds = keptParticipanteIds
+                            .Where(id => !mappedKeys.Contains(id))
+                            .ToList();
+
+                        if (orphanKeys.Count == 1 && unmatchedIds.Count == 1)
+                        {
+                            orphanIdToRealId[orphanKeys[0]] = unmatchedIds[0];
+                        }
+                    }
+                }
+
+                string ResolveParticipanteId(string participanteId)
+                {
+                    if (tempIdToRealId.TryGetValue(participanteId, out var realId))
+                        return realId;
+                    if (orphanIdToRealId.TryGetValue(participanteId, out var migratedId))
+                        return migratedId;
+                    return participanteId;
                 }
 
                 // ── Map Aportes Extras → AporteExtraRepository (resolving temporary participant IDs) ──
@@ -448,9 +484,9 @@ namespace ImovPlan.Application.Services
 
                     var novasExtras = draftDto.AportesExtras.Select(a =>
                     {
-                        var pessoaId = string.IsNullOrEmpty(a.PessoaId) ? "" : a.PessoaId;
-                        if (!string.IsNullOrEmpty(pessoaId) && tempIdToRealId.TryGetValue(pessoaId, out var resolvedPid))
-                            pessoaId = resolvedPid;
+                        var pessoaId = string.IsNullOrEmpty(a.PessoaId)
+                            ? ""
+                            : ResolveParticipanteId(a.PessoaId);
 
                         return new AporteExtra
                         {
@@ -490,9 +526,7 @@ namespace ImovPlan.Application.Services
                     foreach (var participanteKvp in draftDto.AportesRegularesEditadosPorPessoa)
                     {
                         if (participanteKvp.Value == null) continue;
-                        var participanteId = tempIdToRealId.TryGetValue(participanteKvp.Key, out var resolvedPid)
-                            ? resolvedPid
-                            : participanteKvp.Key;
+                        var participanteId = ResolveParticipanteId(participanteKvp.Key);
                         historicoList.AddRange(participanteKvp.Value.Select(mesKvp => new HistoricoAporte
                         {
                             PlanejamentoId = id,
@@ -706,7 +740,7 @@ namespace ImovPlan.Application.Services
                         Categoria = g2.Categoria ?? string.Empty,
                     }).ToList(),
                     Aporte_mensal = p.AporteMensal,
-                    Meta_individual = p.MetaIndividual,
+                    Meta_individual = p.MetaIndividual ?? 0m,
                     DiaAporte = p.DiaAporte ?? 5,
                     ValorInicial = valorInicial,
                     TipoInvestimento = tipoInvParticipante,

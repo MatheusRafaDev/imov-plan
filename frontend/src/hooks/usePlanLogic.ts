@@ -158,7 +158,9 @@ export function usePlanLogic() {
       percentualEntrada: currentState.objetivo?.percentualEntrada,
       percentualCustosExtras: currentState.objetivo?.percentualCustosExtras,
       metaGeral: currentState.objetivo?.metaGeral,
-      tipoInvestimento: currentState.objetivo?.tipoInvestimento,
+      tipoInvestimento: currentState.objetivo?.tipoInvestimento
+        || currentState.pessoas[0]?.tipoInvestimento
+        || "cdb_100",
       prazoMaxMeses: currentState.objetivo?.prazoMaxMeses,
       dataInicio: toLocalDateIso(currentState.objetivo?.dataInicio) ?? undefined,
       valorJaGuardado: currentState.objetivo?.valorJaGuardado,

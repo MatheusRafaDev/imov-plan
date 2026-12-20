@@ -280,9 +280,15 @@ export default function PessoasPage() {
 
     let nextObjetivo = currentState.objetivo;
     if (patch.valorInicial !== undefined || patch.valorAtual !== undefined) {
-      const novoValorNum = Number(patch.valorAtual ?? patch.valorInicial ?? 0);
-      updated.valorInicial = patch.valorInicial !== undefined ? patch.valorInicial : (patch.valorAtual ?? novoValorNum);
-      updated.valorAtual = patch.valorAtual !== undefined ? patch.valorAtual : (patch.valorInicial ?? novoValorNum);
+      if (patch.valorInicial !== undefined) {
+        updated.valorInicial = patch.valorInicial;
+        if (patch.valorAtual === undefined) {
+          updated.valorAtual = patch.valorInicial;
+        }
+      }
+      if (patch.valorAtual !== undefined) {
+        updated.valorAtual = patch.valorAtual;
+      }
       if (!patch.dataValorAtual && !updated.dataValorAtual) {
         updated.dataValorAtual = new Date().toISOString();
       } else if (patch.dataValorAtual) {
