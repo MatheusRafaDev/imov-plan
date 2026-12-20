@@ -22,7 +22,8 @@ import {
   ChevronDown,
   Coins,
   Sparkles,
-  CalendarDays
+  CalendarDays,
+  Target
 } from "lucide-react";
 import { useRef, useState } from "react";
 import type { Pessoa, GastoDetalhado } from "@/context/PlanContext";
@@ -51,6 +52,7 @@ export default function PessoaCard({
   index,
   totalGuardadoObjetivo,
   progressoAtual,
+  metaIndividual,
   remover,
   atualizarPessoa
 }: {
@@ -58,6 +60,7 @@ export default function PessoaCard({
   index: number;
   totalGuardadoObjetivo: number;
   progressoAtual: number;
+  metaIndividual: number;
   taxaCdiAnual?: number;
   remover: (id: string) => void;
   atualizarPessoa: (id: string, patch: Partial<Pessoa>) => void;
@@ -110,6 +113,9 @@ export default function PessoaCard({
 
   const role = index === 0 ? "Titular" : "Participante";
   const percent = totalGuardadoObjetivo > 0 ? Math.min(100, Math.max(0, (saldoAcumulado / totalGuardadoObjetivo) * 100)) : 0;
+  const percentualMetaIndividual = metaIndividual > 0
+    ? Math.min(100, Math.max(0, (saldoAcumulado / metaIndividual) * 100))
+    : 0;
 
   const handleAddGasto = () => {
     if (!novoGasto.nome.trim() || !novoGasto.valor) return;
@@ -253,6 +259,21 @@ export default function PessoaCard({
               </div>
             </div>
           </div>
+
+          {metaIndividual > 0 && (
+            <div className="border-t border-border/40 pt-3">
+              <div className="mb-2 flex items-center justify-between gap-3">
+                <span className="text-xs font-medium text-muted-foreground flex items-center gap-1.5">
+                  <Target className="h-4 w-4 text-accent" /> Meta individual até o fim
+                </span>
+                <span className="font-display text-sm font-bold text-foreground num">{brl(metaIndividual)}</span>
+              </div>
+              <div className="h-1.5 overflow-hidden rounded-full bg-border/70" role="progressbar" aria-label={`Progresso de ${p.nome || "participante"} até a meta individual`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(percentualMetaIndividual)}>
+                <div className="h-full rounded-full bg-accent transition-all" style={{ width: `${percentualMetaIndividual}%` }} />
+              </div>
+              <p className="mt-1.5 text-[11px] text-muted-foreground">{percentualMetaIndividual.toFixed(1)}% da meta individual concluída</p>
+            </div>
+          )}
         </div>
       </Card>
     );
