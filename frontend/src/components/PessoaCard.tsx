@@ -247,12 +247,26 @@ export default function PessoaCard({
 
           <div className="pt-0.5 space-y-2">
             <div className="flex items-center justify-between text-xs sm:text-sm">
-              <span className="text-muted-foreground font-medium flex items-center gap-1.5">
-                <Coins className="h-4 w-4 text-accent" /> Já guardado hoje
-              </span>
+              <div className="flex items-center gap-1.5">
+                <Coins className="h-4 w-4 text-accent shrink-0" />
+                <div>
+                  <span className="text-muted-foreground font-medium block leading-tight">Valor Inicial Guardado</span>
+                  {(() => {
+                    if (!dataInicio) return null;
+                    const iso = typeof dataInicio === "string" ? dataInicio : dataInicio.toISOString();
+                    const match = iso.match(/^(\d{4})-(\d{2})/);
+                    if (!match) return null;
+                    return (
+                      <span className="text-[11px] text-muted-foreground/80 font-medium">
+                        {match[2]}/{match[1]}
+                      </span>
+                    );
+                  })()}
+                </div>
+              </div>
               <div className="text-right">
                 <span className="font-display text-base sm:text-lg font-bold num text-foreground">
-                  {brl(saldoAcumulado)}
+                  {brl(valorBase)}
                 </span>
                 {totalGuardadoObjetivo > 0 && (
                   <span className="block text-[11px] text-muted-foreground font-medium">
