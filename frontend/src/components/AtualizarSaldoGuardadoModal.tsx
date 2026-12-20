@@ -126,7 +126,7 @@ function AtualizarSaldoGuardadoModalContent({
 
   return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in duration-200"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-background/70 backdrop-blur-[2px] animate-modal-backdrop"
       role="dialog"
       aria-modal="true"
       onMouseDown={(event) => event.target === event.currentTarget && onClose()}

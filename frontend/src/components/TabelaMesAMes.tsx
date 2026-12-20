@@ -18,7 +18,7 @@ import type { ModalTab } from "./TabelaMesAMes/EditMesModal";
 import { useModalAccessibility } from "@/hooks/useModalAccessibility";
 
 const ModalLoadingFallback = () => (
-  <div className="fixed inset-0 z-[60] grid place-items-center bg-black/50 p-4" role="status" aria-label="Carregando janela">
+  <div className="fixed inset-0 z-[60] grid place-items-center bg-background/60 backdrop-blur-[2px] p-4 animate-modal-backdrop" role="status" aria-label="Carregando janela">
     <div className="rounded-xl bg-card p-5 shadow-xl">
       <Loader2 className="h-6 w-6 animate-spin text-accent" />
     </div>
@@ -1166,7 +1166,7 @@ export const TabelaMesAMes = React.memo(function TabelaMesAMes({
       {/* Modal de Confirmação de Exclusão de Aporte Extra */}
       {extraParaExcluir && typeof document !== "undefined" && createPortal(
         <div 
-          className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in duration-200"
+          className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-background/70 backdrop-blur-[2px] animate-modal-backdrop"
           role="dialog"
           aria-modal="true"
           onMouseDown={(event) => event.target === event.currentTarget && !excluindoExtra && setExtraParaExcluir(null)}

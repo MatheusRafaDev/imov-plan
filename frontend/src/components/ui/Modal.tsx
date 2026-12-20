@@ -107,7 +107,7 @@ export function Modal({
 
   return createPortal(
     <div
-      className="fixed inset-0 flex items-end bg-black/50 p-0 animate-modal-backdrop sm:items-center sm:justify-center sm:p-4"
+      className="fixed inset-0 flex items-end bg-background/70 backdrop-blur-[2px] p-0 animate-modal-backdrop sm:items-center sm:justify-center sm:p-4"
       style={{ zIndex: layer === 0 ? "var(--z-modal)" : `calc(var(--z-modal-nested) + ${layer - 1})` }}
       onMouseDown={(event) => { backdropMouseDown.current = event.target === event.currentTarget; }}
       onMouseUp={(event) => {

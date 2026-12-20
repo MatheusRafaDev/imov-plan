@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, type ReactNode } from "react";
+import { useMemo, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { CalendarDays, Info, Target, TrendingUp, X } from "lucide-react";
 import { brl, calcularEvolucaoDiariaDoMes } from "@/lib/finance";
@@ -41,7 +41,6 @@ export function DetalheMesDiarioModal({
   diaAporteInicial = 5,
   pessoas = [],
 }: DetalheMesDiarioModalProps) {
-  const [mostrarTodos, setMostrarTodos] = useState(false);
   useModalAccessibility(onClose, !isOpen);
 
   const hoje = getBrasiliaToday();
@@ -71,9 +70,7 @@ export function DetalheMesDiarioModal({
 
   const itemHoje = isMesAtual ? resultado.dias.find((dia) => dia.dia === hoje.dia) : undefined;
   const saldoPrincipal = itemHoje?.saldoFinal ?? resultado.saldoFinalMes;
-  const diasVisiveis = mostrarTodos
-    ? resultado.dias
-    : resultado.dias.filter((dia) => dia.isDiaUtil || dia.totalAportesDoDia !== 0 || dia.detalhesExtras.length > 0 || (isMesAtual && dia.dia === hoje.dia));
+  const diasVisiveis = resultado.dias;
 
   if (!isOpen || typeof document === "undefined") return null;
 
@@ -98,14 +95,9 @@ export function DetalheMesDiarioModal({
             <Resumo label={itemHoje ? "Saldo hoje" : "Saldo no fim do mês"} valor={brl(saldoPrincipal)} destaque="text-foreground" icone={<TrendingUp className="h-4 w-4" />} />
           </div>
 
-          <div className="flex items-center justify-between gap-3">
-            <div>
-              <h4 className="text-sm font-semibold">Movimentações do mês</h4>
-              <p className="text-xs text-muted-foreground">Rendimento líquido já considera os dias úteis.</p>
-            </div>
-            <button type="button" onClick={() => setMostrarTodos((atual) => !atual)} className="shrink-0 text-xs font-semibold text-accent hover:underline">
-              {mostrarTodos ? "Ver dias relevantes" : "Ver todos os dias"}
-            </button>
+          <div>
+            <h4 className="text-sm font-semibold">Movimentações do mês</h4>
+            <p className="text-xs text-muted-foreground">Rendimento líquido já considera os dias úteis.</p>
           </div>
 
           <div className="overflow-hidden rounded-xl border border-border/60">
