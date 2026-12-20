@@ -3,8 +3,10 @@ using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
 using MongoDB.Bson;
+using MongoDB.Driver;
 using ImovPlan.Domain.Entities;
 using ImovPlan.Domain.Interfaces;
+using ImovPlan.Infrastructure.Configurations;
 using ImovPlan.Infrastructure.Data;
 
 namespace ImovPlan.Infrastructure.Repositories
@@ -12,10 +14,17 @@ namespace ImovPlan.Infrastructure.Repositories
     public class GastoDetalhadoRepository : IGastoDetalhadoRepository
     {
         private readonly AppDbContext _context;
+        private readonly IMongoClient? _mongoClient;
+        private readonly MongoDbSettings? _mongoSettings;
 
-        public GastoDetalhadoRepository(AppDbContext context)
+        public GastoDetalhadoRepository(
+            AppDbContext context,
+            IMongoClient? mongoClient = null,
+            MongoDbSettings? mongoSettings = null)
         {
             _context = context;
+            _mongoClient = mongoClient;
+            _mongoSettings = mongoSettings;
         }
 
         public async Task<IEnumerable<GastoDetalhado>> GetByParticipanteIdAsync(string participanteId)
@@ -32,6 +41,15 @@ namespace ImovPlan.Infrastructure.Repositories
         {
             if (string.IsNullOrEmpty(planejamentoId) || !ObjectId.TryParse(planejamentoId, out _))
                 return Enumerable.Empty<GastoDetalhado>();
+
+            if (_mongoClient != null && _mongoSettings != null)
+            {
+                return await MongoDbRepositoryHelper.FindByPlanejamentoIdAsync<GastoDetalhado>(
+                    _mongoClient,
+                    _mongoSettings,
+                    "gastosDetalhados",
+                    planejamentoId);
+            }
 
             return await _context.GastosDetalhados
                 .Where(g => g.PlanejamentoId == planejamentoId)
@@ -86,6 +104,16 @@ namespace ImovPlan.Infrastructure.Repositories
         {
             if (string.IsNullOrEmpty(planejamentoId) || !ObjectId.TryParse(planejamentoId, out _))
                 return;
+
+            if (_mongoClient != null && _mongoSettings != null)
+            {
+                await MongoDbRepositoryHelper.DeleteByPlanejamentoIdAsync(
+                    _mongoClient,
+                    _mongoSettings,
+                    "gastosDetalhados",
+                    planejamentoId);
+                return;
+            }
 
             var gastos = await _context.GastosDetalhados
                 .Where(g => g.PlanejamentoId == planejamentoId)

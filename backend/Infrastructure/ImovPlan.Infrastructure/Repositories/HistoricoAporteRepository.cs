@@ -3,8 +3,10 @@ using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
 using MongoDB.Bson;
+using MongoDB.Driver;
 using ImovPlan.Domain.Entities;
 using ImovPlan.Domain.Interfaces;
+using ImovPlan.Infrastructure.Configurations;
 using ImovPlan.Infrastructure.Data;
 
 namespace ImovPlan.Infrastructure.Repositories
@@ -12,16 +14,32 @@ namespace ImovPlan.Infrastructure.Repositories
     public class HistoricoAporteRepository : IHistoricoAporteRepository
     {
         private readonly AppDbContext _context;
+        private readonly IMongoClient? _mongoClient;
+        private readonly MongoDbSettings? _mongoSettings;
 
-        public HistoricoAporteRepository(AppDbContext context)
+        public HistoricoAporteRepository(
+            AppDbContext context,
+            IMongoClient? mongoClient = null,
+            MongoDbSettings? mongoSettings = null)
         {
             _context = context;
+            _mongoClient = mongoClient;
+            _mongoSettings = mongoSettings;
         }
 
         public async Task<IEnumerable<HistoricoAporte>> GetByPlanejamentoIdAsync(string planejamentoId)
         {
             if (string.IsNullOrEmpty(planejamentoId) || !ObjectId.TryParse(planejamentoId, out _))
                 return Enumerable.Empty<HistoricoAporte>();
+
+            if (_mongoClient != null && _mongoSettings != null)
+            {
+                return await MongoDbRepositoryHelper.FindByPlanejamentoIdAsync<HistoricoAporte>(
+                    _mongoClient,
+                    _mongoSettings,
+                    "historicoAportes",
+                    planejamentoId);
+            }
 
             return await _context.HistoricosAportes
                 .Where(a => a.PlanejamentoId == planejamentoId)
@@ -74,6 +92,16 @@ namespace ImovPlan.Infrastructure.Repositories
             if (string.IsNullOrEmpty(planejamentoId) || !ObjectId.TryParse(planejamentoId, out _))
                 return;
 
+            if (_mongoClient != null && _mongoSettings != null)
+            {
+                await MongoDbRepositoryHelper.DeleteByPlanejamentoIdAsync(
+                    _mongoClient,
+                    _mongoSettings,
+                    "historicoAportes",
+                    planejamentoId);
+                return;
+            }
+
             var toDelete = await _context.HistoricosAportes
                 .Where(a => a.PlanejamentoId == planejamentoId)
                 .ToListAsync();
@@ -90,6 +118,20 @@ namespace ImovPlan.Infrastructure.Repositories
             if (string.IsNullOrEmpty(planejamentoId) || !ObjectId.TryParse(planejamentoId, out _))
                 return;
 
+            if (_mongoClient != null && _mongoSettings != null)
+            {
+                var additionalFilter = Builders<BsonDocument>.Filter.Or(
+                    Builders<BsonDocument>.Filter.Eq("participanteId", BsonNull.Value),
+                    Builders<BsonDocument>.Filter.Eq("participanteId", string.Empty));
+                await MongoDbRepositoryHelper.DeleteByPlanejamentoIdAsync(
+                    _mongoClient,
+                    _mongoSettings,
+                    "historicoAportes",
+                    planejamentoId,
+                    additionalFilter);
+                return;
+            }
+
             var toDelete = await _context.HistoricosAportes
                 .Where(a => a.PlanejamentoId == planejamentoId && (a.ParticipanteId == null || a.ParticipanteId == string.Empty))
                 .ToListAsync();
@@ -105,6 +147,21 @@ namespace ImovPlan.Infrastructure.Repositories
         {
             if (string.IsNullOrEmpty(planejamentoId) || !ObjectId.TryParse(planejamentoId, out _))
                 return;
+
+            if (_mongoClient != null && _mongoSettings != null)
+            {
+                var additionalFilter = Builders<BsonDocument>.Filter.And(
+                    Builders<BsonDocument>.Filter.Exists("participanteId", true),
+                    Builders<BsonDocument>.Filter.Ne("participanteId", BsonNull.Value),
+                    Builders<BsonDocument>.Filter.Ne("participanteId", string.Empty));
+                await MongoDbRepositoryHelper.DeleteByPlanejamentoIdAsync(
+                    _mongoClient,
+                    _mongoSettings,
+                    "historicoAportes",
+                    planejamentoId,
+                    additionalFilter);
+                return;
+            }
 
             var toDelete = await _context.HistoricosAportes
                 .Where(a => a.PlanejamentoId == planejamentoId && a.ParticipanteId != null && a.ParticipanteId != string.Empty)

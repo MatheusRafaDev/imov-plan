@@ -3,8 +3,10 @@ using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
 using MongoDB.Bson;
+using MongoDB.Driver;
 using ImovPlan.Domain.Entities;
 using ImovPlan.Domain.Interfaces;
+using ImovPlan.Infrastructure.Configurations;
 using ImovPlan.Infrastructure.Data;
 
 namespace ImovPlan.Infrastructure.Repositories
@@ -12,10 +14,17 @@ namespace ImovPlan.Infrastructure.Repositories
     public class ParticipanteRepository : IParticipanteRepository
     {
         private readonly AppDbContext _context;
+        private readonly IMongoClient? _mongoClient;
+        private readonly MongoDbSettings? _mongoSettings;
 
-        public ParticipanteRepository(AppDbContext context)
+        public ParticipanteRepository(
+            AppDbContext context,
+            IMongoClient? mongoClient = null,
+            MongoDbSettings? mongoSettings = null)
         {
             _context = context;
+            _mongoClient = mongoClient;
+            _mongoSettings = mongoSettings;
         }
 
         public async Task<Participante?> GetByIdAsync(string id)
@@ -30,6 +39,15 @@ namespace ImovPlan.Infrastructure.Repositories
         {
             if (string.IsNullOrEmpty(planejamentoId) || !ObjectId.TryParse(planejamentoId, out _))
                 return Enumerable.Empty<Participante>();
+
+            if (_mongoClient != null && _mongoSettings != null)
+            {
+                return await MongoDbRepositoryHelper.FindByPlanejamentoIdAsync<Participante>(
+                    _mongoClient,
+                    _mongoSettings,
+                    "participantes",
+                    planejamentoId);
+            }
 
             return await _context.Participantes
                 .AsNoTracking()
