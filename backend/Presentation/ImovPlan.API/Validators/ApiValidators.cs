@@ -90,8 +90,9 @@ namespace ImovPlan.API.Validators
             RuleFor(x => x.Name).NotEmpty().WithMessage("Nome é obrigatório.")
                 .MaximumLength(100).WithMessage("O nome deve ter no máximo 100 caracteres.");
             RuleFor(x => x.DataNascimento).NotEmpty().WithMessage("A data de nascimento é obrigatória.");
-            
-            When(x => !string.IsNullOrWhiteSpace(x.DataNascimento), () => {
+
+            When(x => !string.IsNullOrWhiteSpace(x.DataNascimento), () =>
+            {
                 RuleFor(x => x.DataNascimento)
                     .Must(d => BirthDateValidationHelper.TryParseBirthDate(d, out _)).WithMessage("Formato de data de nascimento inválido.")
                     .Must(BirthDateValidationHelper.BePastDate).WithMessage("A data de nascimento não pode ser no futuro.")
@@ -203,7 +204,8 @@ namespace ImovPlan.API.Validators
             RuleFor(x => x.Name)
                 .MaximumLength(100).WithMessage("O nome deve ter no máximo 100 caracteres.")
                 .When(x => x.Name != null);
-            When(x => !string.IsNullOrWhiteSpace(x.DataNascimento), () => {
+            When(x => !string.IsNullOrWhiteSpace(x.DataNascimento), () =>
+            {
                 RuleFor(x => x.DataNascimento)
                     .Must(d => BirthDateValidationHelper.TryParseBirthDate(d, out _)).WithMessage("Formato de data de nascimento inválido.")
                     .Must(BirthDateValidationHelper.BePastDate).WithMessage("A data de nascimento não pode ser no futuro.")

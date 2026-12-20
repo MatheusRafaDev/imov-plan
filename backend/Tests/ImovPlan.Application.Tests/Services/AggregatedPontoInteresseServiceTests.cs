@@ -26,11 +26,11 @@ namespace ImovPlan.Application.Tests.Services
             var options = new DbContextOptionsBuilder<AppDbContext>().Options;
             var mockDbContext = new Mock<AppDbContext>(options);
             mockDbContext.Setup(db => db.PontosInteresseCache).Returns(mockDbSet.Object);
-            
+
             var mockProvider = new Mock<IPontoInteresseProvider>();
             mockProvider.Setup(p => p.FetchAsync(It.IsAny<double>(), It.IsAny<double>(), It.IsAny<double>(), It.IsAny<IEnumerable<string>>(), It.IsAny<System.Threading.CancellationToken>()))
-                .ReturnsAsync(new List<PontoInteresse> 
-                { 
+                .ReturnsAsync(new List<PontoInteresse>
+                {
                     new PontoInteresse { IdOsm = "1", Nome = "Mercado Mock", Categoria = "mercado" }
                 });
 
@@ -59,7 +59,7 @@ namespace ImovPlan.Application.Tests.Services
             Assert.NotNull(result2);
             Assert.Single(result1);
             Assert.Single(result2);
-            
+
             // Deve ter chamado o provedor apenas 1 vez (na primeira busca)
             mockProvider.Verify(p => p.FetchAsync(It.IsAny<double>(), It.IsAny<double>(), It.IsAny<double>(), It.IsAny<IEnumerable<string>>(), It.IsAny<System.Threading.CancellationToken>()), Times.Once);
         }
@@ -78,7 +78,7 @@ namespace ImovPlan.Application.Tests.Services
 
             var slowProvider = new Mock<IPontoInteresseProvider>();
             slowProvider.Setup(p => p.FetchAsync(It.IsAny<double>(), It.IsAny<double>(), It.IsAny<double>(), It.IsAny<IEnumerable<string>>(), It.IsAny<CancellationToken>()))
-                .Returns(async (double lat, double lon, double r, IEnumerable<string> cat, CancellationToken ct) => 
+                .Returns(async (double lat, double lon, double r, IEnumerable<string> cat, CancellationToken ct) =>
                 {
                     await Task.Delay(15000, ct); // Should trigger cancellation
                     return new List<PontoInteresse> { new PontoInteresse { IdOsm = "slow" } };
@@ -88,7 +88,7 @@ namespace ImovPlan.Application.Tests.Services
             var mockLogger = new Mock<ILogger<AggregatedPontoInteresseService>>();
 
             var service = new AggregatedPontoInteresseService(providers, mockDbContext.Object, mockLogger.Object);
-            
+
             var sw = System.Diagnostics.Stopwatch.StartNew();
 
             // Act

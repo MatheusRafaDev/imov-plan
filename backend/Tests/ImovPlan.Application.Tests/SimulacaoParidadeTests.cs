@@ -106,7 +106,7 @@ namespace ImovPlan.Application.Tests
                     }).ToList()
                 };
 
-                var totalNecessario = (cenario.Input.ValorImovel * (cenario.Input.PercentualEntrada / 100m)) 
+                var totalNecessario = (cenario.Input.ValorImovel * (cenario.Input.PercentualEntrada / 100m))
                                     + (cenario.Input.ValorImovel * (cenario.Input.PercentualCustosExtras / 100m));
 
                 // Act
@@ -115,9 +115,9 @@ namespace ImovPlan.Application.Tests
                 // Assert with tolerance (0.05m para cobrir diferenças de arredondamento em float vs decimal)
                 Assert.True(Math.Abs(cenario.Output.TotalInvestido - resultado.TotalInvestido) < 0.05m, $"{cenario.Name}: TotalInvestido divergiu. Esperado: {cenario.Output.TotalInvestido}, Obtido: {resultado.TotalInvestido}");
                 Assert.True(Math.Abs(cenario.Output.SaldoFinal - resultado.TotalAcumulado) < 0.05m, $"{cenario.Name}: SaldoFinal divergiu. Esperado: {cenario.Output.SaldoFinal}, Obtido: {resultado.TotalAcumulado}");
-                
+
                 Assert.Equal(cenario.Output.AtingiuMeta, resultado.TotalAcumulado >= totalNecessario);
-                
+
                 if (cenario.Output.AtingiuMeta)
                 {
                     Assert.Equal(cenario.Output.MesAtingiuMeta, resultado.MesesParaAtingir);

@@ -496,7 +496,7 @@ namespace ImovPlan.Application.Services
 
                 if (string.IsNullOrEmpty(usuarioIdAutenticado) || planejamento.UsuarioId != usuarioIdAutenticado)
                     return null;
-                    
+
                 return await BuildDraftDtoAsync(planejamento);
             }
             catch (Exception ex)
@@ -646,8 +646,8 @@ namespace ImovPlan.Application.Services
             foreach (var p in participantesDoPlano)
             {
                 var valorInicial = p.PatrimonioInicial?.Valor ?? 0;
-                var tipoInvParticipante = p.PatrimonioInicial != null 
-                    ? MapFonteToTipoInvestimento(p.PatrimonioInicial.Fonte, p.PatrimonioInicial.TipoInvestimento) 
+                var tipoInvParticipante = p.PatrimonioInicial != null
+                    ? MapFonteToTipoInvestimento(p.PatrimonioInicial.Fonte, p.PatrimonioInicial.TipoInvestimento)
                     : null;
 
                 var gastos = (!string.IsNullOrEmpty(p.Id) && todosGastos.TryGetValue(p.Id, out var g)) ? g : new List<GastoDetalhado>();

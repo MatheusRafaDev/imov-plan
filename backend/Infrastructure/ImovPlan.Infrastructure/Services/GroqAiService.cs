@@ -185,26 +185,26 @@ Obrigatório no seu laudo:
                     if (_cache.TryGetValue(cacheKey, out cached) && !string.IsNullOrWhiteSpace(cached))
                         return cached;
 
-                using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
-                using var content = new StringContent(payloadJson, Encoding.UTF8, "application/json");
-                using var response = await _httpClient.PostAsync("https://api.groq.com/openai/v1/chat/completions", content, cts.Token);
+                    using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+                    using var content = new StringContent(payloadJson, Encoding.UTF8, "application/json");
+                    using var response = await _httpClient.PostAsync("https://api.groq.com/openai/v1/chat/completions", content, cts.Token);
 
-                if (!response.IsSuccessStatusCode)
-                {
-                    _logger?.LogWarning("Groq API retornou status {StatusCode} em GetConsultoriaAsync.", (int)response.StatusCode);
-                    throw new Exception("Não foi possível gerar a consultoria no momento. A API de inteligência artificial falhou.");
-                }
+                    if (!response.IsSuccessStatusCode)
+                    {
+                        _logger?.LogWarning("Groq API retornou status {StatusCode} em GetConsultoriaAsync.", (int)response.StatusCode);
+                        throw new Exception("Não foi possível gerar a consultoria no momento. A API de inteligência artificial falhou.");
+                    }
 
-                var responseString = await response.Content.ReadAsStringAsync(cts.Token);
-                using var doc = JsonDocument.Parse(responseString);
-                var result = doc.RootElement
-                          .GetProperty("choices")[0]
-                          .GetProperty("message")
-                          .GetProperty("content")
-                          .GetString() ?? string.Empty;
-                if (!string.IsNullOrWhiteSpace(result))
-                    _cache.Set(cacheKey, result, TimeSpan.FromMinutes(15));
-                return result;
+                    var responseString = await response.Content.ReadAsStringAsync(cts.Token);
+                    using var doc = JsonDocument.Parse(responseString);
+                    var result = doc.RootElement
+                              .GetProperty("choices")[0]
+                              .GetProperty("message")
+                              .GetProperty("content")
+                              .GetString() ?? string.Empty;
+                    if (!string.IsNullOrWhiteSpace(result))
+                        _cache.Set(cacheKey, result, TimeSpan.FromMinutes(15));
+                    return result;
                 }
                 finally
                 {

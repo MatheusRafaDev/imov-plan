@@ -15,19 +15,19 @@ namespace ImovPlan.API.Filters
             foreach (var argument in arguments)
             {
                 var argumentType = argument!.GetType();
-                
+
                 // Ignorar tipos primitivos, strings, etc. Focar apenas em classes/DTOs.
                 if (argumentType.IsPrimitive || argumentType == typeof(string) || argumentType.IsValueType)
                     continue;
 
                 var validatorType = typeof(IValidator<>).MakeGenericType(argumentType);
                 var validator = context.HttpContext.RequestServices.GetService(validatorType) as IValidator;
-                
+
                 if (validator != null)
                 {
                     var validationContextType = typeof(ValidationContext<>).MakeGenericType(argumentType);
                     var validationContext = Activator.CreateInstance(validationContextType, argument) as IValidationContext;
-                    
+
                     if (validationContext != null)
                     {
                         var validationResult = validator.Validate(validationContext);

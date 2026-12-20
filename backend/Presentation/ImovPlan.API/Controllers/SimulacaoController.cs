@@ -90,82 +90,82 @@ namespace ImovPlan.API.Controllers
         {
             try
             {
-            var usuarioId = User.GetUsuarioId();
-            var planejamento = await _planejamentoRepository.GetByIdAsync(planoId);
-            if (planejamento == null || string.IsNullOrEmpty(usuarioId) || planejamento.UsuarioId != usuarioId)
-                return NotFound(new { message = "Planejamento não encontrado" });
+                var usuarioId = User.GetUsuarioId();
+                var planejamento = await _planejamentoRepository.GetByIdAsync(planoId);
+                if (planejamento == null || string.IsNullOrEmpty(usuarioId) || planejamento.UsuarioId != usuarioId)
+                    return NotFound(new { message = "Planejamento não encontrado" });
 
-            // Clona o planejamento para aplicar overrides temporários sem risco de mutação no banco
-            var simPlanejamento = new Planejamento
-            {
-                Id = planejamento.Id,
-                NomePlano = planejamento.NomePlano,
-                ValorImovel = planejamento.ValorImovel,
-                PercentualEntrada = planejamento.PercentualEntrada,
-                PercentualCustosExtras = planejamento.PercentualCustosExtras,
-                ValorJaGuardado = planejamento.ValorJaGuardado,
-                PrazoMaxMeses = planejamento.PrazoMaxMeses,
-                TaxaCdiAnual = planejamento.TaxaCdiAnual,
-                PercentualCdi = planejamento.PercentualCdi,
-                DataInicio = planejamento.DataInicio,
-                TipoInvestimento = planejamento.TipoInvestimento,
-                ParticipantesIds = planejamento.ParticipantesIds != null ? new List<string>(planejamento.ParticipantesIds) : new List<string>(),
-                UsuarioId = planejamento.UsuarioId,
-                CustosCompra = planejamento.CustosCompra
-            };
+                // Clona o planejamento para aplicar overrides temporários sem risco de mutação no banco
+                var simPlanejamento = new Planejamento
+                {
+                    Id = planejamento.Id,
+                    NomePlano = planejamento.NomePlano,
+                    ValorImovel = planejamento.ValorImovel,
+                    PercentualEntrada = planejamento.PercentualEntrada,
+                    PercentualCustosExtras = planejamento.PercentualCustosExtras,
+                    ValorJaGuardado = planejamento.ValorJaGuardado,
+                    PrazoMaxMeses = planejamento.PrazoMaxMeses,
+                    TaxaCdiAnual = planejamento.TaxaCdiAnual,
+                    PercentualCdi = planejamento.PercentualCdi,
+                    DataInicio = planejamento.DataInicio,
+                    TipoInvestimento = planejamento.TipoInvestimento,
+                    ParticipantesIds = planejamento.ParticipantesIds != null ? new List<string>(planejamento.ParticipantesIds) : new List<string>(),
+                    UsuarioId = planejamento.UsuarioId,
+                    CustosCompra = planejamento.CustosCompra
+                };
 
-            if (request.ValorJaGuardado.HasValue && request.ValorJaGuardado.Value >= 0m)
-                simPlanejamento.ValorJaGuardado = request.ValorJaGuardado.Value;
+                if (request.ValorJaGuardado.HasValue && request.ValorJaGuardado.Value >= 0m)
+                    simPlanejamento.ValorJaGuardado = request.ValorJaGuardado.Value;
 
-            if (request.ValorImovel.HasValue && request.ValorImovel.Value > 0m)
-                simPlanejamento.ValorImovel = request.ValorImovel.Value;
+                if (request.ValorImovel.HasValue && request.ValorImovel.Value > 0m)
+                    simPlanejamento.ValorImovel = request.ValorImovel.Value;
 
-            if (request.PercentualEntrada.HasValue && request.PercentualEntrada.Value >= 0m)
-                simPlanejamento.PercentualEntrada = request.PercentualEntrada.Value;
+                if (request.PercentualEntrada.HasValue && request.PercentualEntrada.Value >= 0m)
+                    simPlanejamento.PercentualEntrada = request.PercentualEntrada.Value;
 
-            if (request.PercentualCustosExtras.HasValue && request.PercentualCustosExtras.Value >= 0m)
-                simPlanejamento.PercentualCustosExtras = request.PercentualCustosExtras.Value;
+                if (request.PercentualCustosExtras.HasValue && request.PercentualCustosExtras.Value >= 0m)
+                    simPlanejamento.PercentualCustosExtras = request.PercentualCustosExtras.Value;
 
-            if (request.PrazoMaxMeses.HasValue && request.PrazoMaxMeses.Value > 0)
-                simPlanejamento.PrazoMaxMeses = request.PrazoMaxMeses.Value;
+                if (request.PrazoMaxMeses.HasValue && request.PrazoMaxMeses.Value > 0)
+                    simPlanejamento.PrazoMaxMeses = request.PrazoMaxMeses.Value;
 
-            if (!string.IsNullOrWhiteSpace(request.TipoInvestimento))
-                simPlanejamento.TipoInvestimento = request.TipoInvestimento.Trim();
+                if (!string.IsNullOrWhiteSpace(request.TipoInvestimento))
+                    simPlanejamento.TipoInvestimento = request.TipoInvestimento.Trim();
 
-            if (!string.IsNullOrEmpty(request.DataInicio))
-            {
-                if (DateTime.TryParseExact(request.DataInicio, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var dtExact))
-                    simPlanejamento.DataInicio = dtExact;
-                else if (DateTime.TryParse(request.DataInicio, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var dtInicio))
-                    simPlanejamento.DataInicio = dtInicio;
-            }
+                if (!string.IsNullOrEmpty(request.DataInicio))
+                {
+                    if (DateTime.TryParseExact(request.DataInicio, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var dtExact))
+                        simPlanejamento.DataInicio = dtExact;
+                    else if (DateTime.TryParse(request.DataInicio, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var dtInicio))
+                        simPlanejamento.DataInicio = dtInicio;
+                }
 
-            var totalNecessario = simPlanejamento.CustosCompra?.TotalNecessario ?? 0m;
-            if (simPlanejamento.ValorImovel.HasValue && (simPlanejamento.PercentualEntrada.HasValue || simPlanejamento.PercentualCustosExtras.HasValue))
-            {
-                var entrada = (simPlanejamento.ValorImovel.Value * (simPlanejamento.PercentualEntrada ?? 20m)) / 100m;
-                var extras = (simPlanejamento.ValorImovel.Value * (simPlanejamento.PercentualCustosExtras ?? 0m)) / 100m;
-                totalNecessario = entrada + extras;
-            }
+                var totalNecessario = simPlanejamento.CustosCompra?.TotalNecessario ?? 0m;
+                if (simPlanejamento.ValorImovel.HasValue && (simPlanejamento.PercentualEntrada.HasValue || simPlanejamento.PercentualCustosExtras.HasValue))
+                {
+                    var entrada = (simPlanejamento.ValorImovel.Value * (simPlanejamento.PercentualEntrada ?? 20m)) / 100m;
+                    var extras = (simPlanejamento.ValorImovel.Value * (simPlanejamento.PercentualCustosExtras ?? 0m)) / 100m;
+                    totalNecessario = entrada + extras;
+                }
 
-            await _simulacaoService.ExecutarSimulacaoAsync(
-                request,
-                simPlanejamento,
-                totalNecessario,
-                origem: "manual");
+                await _simulacaoService.ExecutarSimulacaoAsync(
+                    request,
+                    simPlanejamento,
+                    totalNecessario,
+                    origem: "manual");
 
-            // Buscar o registro completo que foi salvo
-            var ultimoRegistro = await _historicoRepository.GetUltimoByPlanejamentoIdAsync(planoId);
-            if (ultimoRegistro == null)
-                return StatusCode(500, new { message = "Erro ao salvar simulação" });
+                // Buscar o registro completo que foi salvo
+                var ultimoRegistro = await _historicoRepository.GetUltimoByPlanejamentoIdAsync(planoId);
+                if (ultimoRegistro == null)
+                    return StatusCode(500, new { message = "Erro ao salvar simulação" });
 
-            var evolucao = await _historicoRepository.GetEvolucaoBySimulacaoIdAsync(ultimoRegistro.Id);
-            var result = MapToDto(ultimoRegistro, evolucao);
+                var evolucao = await _historicoRepository.GetEvolucaoBySimulacaoIdAsync(ultimoRegistro.Id);
+                var result = MapToDto(ultimoRegistro, evolucao);
 
-            // Atualiza o cache da última simulação escopado por usuário + plano
-            _cache.Set(GetUltimaSimulacaoCacheKey(usuarioId, planoId), result, TimeSpan.FromMinutes(5));
+                // Atualiza o cache da última simulação escopado por usuário + plano
+                _cache.Set(GetUltimaSimulacaoCacheKey(usuarioId, planoId), result, TimeSpan.FromMinutes(5));
 
-            return Ok(result);
+                return Ok(result);
             }
             catch (Exception ex)
             {

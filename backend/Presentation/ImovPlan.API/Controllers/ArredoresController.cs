@@ -80,7 +80,8 @@ namespace ImovPlan.API.Controllers
             var locaisSanitizados = (dto.PrincipaisLocais ?? new List<string>())
                 .Where(loc => !string.IsNullOrWhiteSpace(loc))
                 .Take(10)
-                .Select(loc => {
+                .Select(loc =>
+                {
                     var limpo = System.Text.RegularExpressions.Regex.Replace(loc, @"[\r\n\t]", " ");
                     return limpo.Length > 60 ? limpo.Substring(0, 60) : limpo;
                 })

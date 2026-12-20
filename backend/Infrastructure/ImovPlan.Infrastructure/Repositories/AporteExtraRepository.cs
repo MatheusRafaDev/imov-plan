@@ -94,7 +94,7 @@ namespace ImovPlan.Infrastructure.Repositories
             var aportes = await _context.AportesExtras
                 .Where(a => a.PlanejamentoId == planejamentoId)
                 .ToListAsync();
-                
+
             if (aportes.Any())
             {
                 _context.AportesExtras.RemoveRange(aportes);

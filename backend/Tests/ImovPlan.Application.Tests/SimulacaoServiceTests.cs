@@ -136,10 +136,10 @@ namespace ImovPlan.Application.Tests
                 DataInicio = new DateTime(2025, 1, 1)
             };
             _participanteRepoMock.Setup(r => r.GetByIdAsync("p1")).ReturnsAsync(new Participante { Id = "p1", PlanejamentoId = "plan1", Nome = "Test" });
-            
+
             // Aporte alto para atingir a meta rápido
             var request = CreateRequest(50000m);
-            decimal totalNecessario = 200000m; 
+            decimal totalNecessario = 200000m;
             // 50k por mês atinge em cerca de 4 meses
 
             // Act
@@ -151,7 +151,7 @@ namespace ImovPlan.Application.Tests
 
             // Mesmo atingindo a meta no mês 4, o prazo definido de 120 meses deve ser mantido.
             Assert.Equal(121, resultado.DetalhesMensais.Count);
-            
+
             // Verifica o AtingiuMeta passado pro repositório, mas como aqui temos o DTO podemos testar saldo >= totalNecessario
             Assert.True(resultado.TotalAcumulado >= totalNecessario);
         }
@@ -353,7 +353,9 @@ namespace ImovPlan.Application.Tests
             _participanteRepoMock.Setup(r => r.GetByIdAsync("p1"))
                 .ReturnsAsync(new Participante
                 {
-                    Id = "p1", PlanejamentoId = "plan1", Nome = "Ana",
+                    Id = "p1",
+                    PlanejamentoId = "plan1",
+                    Nome = "Ana",
                     PatrimonioInicial = new PatrimonioInicial { Valor = 10_000m }
                 });
 
@@ -380,12 +382,16 @@ namespace ImovPlan.Application.Tests
             var planejamento = new Planejamento { Id = "plan1", PrazoMaxMeses = 2, DataInicio = new DateTime(2026, 1, 1), ParticipantesIds = new List<string> { "p1", "p2" } };
             _participanteRepoMock.Setup(r => r.GetByIdAsync("p1")).ReturnsAsync(new Participante { Id = "p1", PlanejamentoId = "plan1", PatrimonioInicial = new PatrimonioInicial { Valor = 100m } });
             _participanteRepoMock.Setup(r => r.GetByIdAsync("p2")).ReturnsAsync(new Participante { Id = "p2", PlanejamentoId = "plan1", PatrimonioInicial = new PatrimonioInicial { Valor = 200m } });
-            var request = new SimulacaoRequestDto { TaxaCDI = 10m, AportesMensais = new List<AporteMensalDto>
+            var request = new SimulacaoRequestDto
+            {
+                TaxaCDI = 10m,
+                AportesMensais = new List<AporteMensalDto>
             {
                 new() { PessoaId = "p1", ValorAtual = 1_000m, DataValorAtual = "2026-01-10" },
                 new() { PessoaId = "p2", ValorAtual = 2_000m, DataValorAtual = "2026-02-10" },
                 new() { PessoaId = "desconhecido", ValorAtual = 9_999m, DataValorAtual = "2025-12-10" }
-            }};
+            }
+            };
             var resultado = await _service.ExecutarSimulacaoAsync(request, planejamento, 100_000m);
             Assert.Equal(1_200m, resultado.DetalhesMensais[0].TotalAcumulado);
             Assert.Equal(2_000m, resultado.DetalhesMensais[1].Participantes.Single(p => p.ParticipanteId == "p2").Saldo);

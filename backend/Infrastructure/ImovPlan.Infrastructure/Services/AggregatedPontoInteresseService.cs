@@ -41,7 +41,7 @@ namespace ImovPlan.Infrastructure.Services
                                           c.LongitudeBusca == lonBusca &&
                                           c.RaioMetros == raioMetros &&
                                           c.CategoriasHash == categoriasHash);
-            
+
             if (cache != null && cache.Resultados != null)
             {
                 _logger.LogInformation("Pontos de interesse carregados do cache para lat:{Lat} lon:{Lon}", latitude, longitude);
@@ -113,8 +113,8 @@ namespace ImovPlan.Infrastructure.Services
             {
                 // Check if we already have a similar point in the deduplicated list
                 // Criteria: same category AND distance < 30 meters
-                var existing = deduplicated.FirstOrDefault(d => 
-                    d.Categoria == p.Categoria && 
+                var existing = deduplicated.FirstOrDefault(d =>
+                    d.Categoria == p.Categoria &&
                     HaversineDistance(d.Latitude, d.Longitude, p.Latitude, p.Longitude) < 30);
 
                 if (existing == null)

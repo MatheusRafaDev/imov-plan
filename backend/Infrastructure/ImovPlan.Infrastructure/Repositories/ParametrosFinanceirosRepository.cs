@@ -2,8 +2,12 @@ using System;
 using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
+using MongoDB.Bson;
+using MongoDB.Bson.Serialization;
+using MongoDB.Driver;
 using ImovPlan.Domain.Entities;
 using ImovPlan.Domain.Interfaces;
+using ImovPlan.Infrastructure.Configurations;
 using ImovPlan.Infrastructure.Data;
 
 namespace ImovPlan.Infrastructure.Repositories
@@ -12,12 +16,24 @@ namespace ImovPlan.Infrastructure.Repositories
     {
         private readonly AppDbContext _context;
         private readonly IMemoryCache _cache;
+        private readonly IMongoCollection<BsonDocument>? _collection;
         private const string CacheKey = "ParametrosFinanceiros_Ativo";
 
-        public ParametrosFinanceirosRepository(AppDbContext context, IMemoryCache cache)
+        public ParametrosFinanceirosRepository(
+            AppDbContext context,
+            IMemoryCache cache,
+            IMongoClient? mongoClient = null,
+            MongoDbSettings? mongoSettings = null)
         {
             _context = context;
             _cache = cache;
+
+            if (mongoClient != null && !string.IsNullOrWhiteSpace(mongoSettings?.DatabaseName))
+            {
+                _collection = mongoClient
+                    .GetDatabase(mongoSettings.DatabaseName)
+                    .GetCollection<BsonDocument>("parametrosFinanceiros");
+            }
         }
 
         public async Task<ParametrosFinanceiros> GetAtivoAsync()
@@ -25,6 +41,34 @@ namespace ImovPlan.Infrastructure.Repositories
             if (_cache.TryGetValue(CacheKey, out ParametrosFinanceiros? cachedParametros) && cachedParametros != null)
             {
                 return cachedParametros;
+            }
+
+            if (_collection != null)
+            {
+                var filter = Builders<BsonDocument>.Filter.Eq("ativo", true)
+                    & Builders<BsonDocument>.Filter.Eq("codigo", "default");
+                var document = await _collection.Find(filter).FirstOrDefaultAsync();
+
+                if (document != null)
+                {
+                    var parametrosLegados = BsonSerializer.Deserialize<ParametrosFinanceiros>(document);
+                    var camposAusentes = !document.Contains("taxaSelicAnualPadrao")
+                        || !document.Contains("taxaTrMensalPoupanca");
+
+                    PreencherCamposAdicionados(parametrosLegados);
+                    if (camposAusentes)
+                    {
+                        var update = Builders<BsonDocument>.Update
+                            .Set("taxaSelicAnualPadrao", new Decimal128(parametrosLegados.TaxaSelicAnualPadrao!.Value))
+                            .Set("taxaTrMensalPoupanca", new Decimal128(parametrosLegados.TaxaTrMensalPoupanca!.Value));
+                        await _collection.UpdateOneAsync(
+                            Builders<BsonDocument>.Filter.Eq("_id", document["_id"]),
+                            update);
+                    }
+
+                    _cache.Set(CacheKey, parametrosLegados, TimeSpan.FromMinutes(30));
+                    return parametrosLegados;
+                }
             }
 
             var parametros = await _context.ParametrosFinanceiros

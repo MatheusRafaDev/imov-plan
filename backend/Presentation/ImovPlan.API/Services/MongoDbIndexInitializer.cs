@@ -25,7 +25,7 @@ namespace ImovPlan.API.Services
         public async Task StartAsync(CancellationToken cancellationToken)
         {
             _logger.LogInformation("Verificando/criando índices no MongoDB para performance...");
-            
+
             using var scope = _serviceProvider.CreateScope();
             var mongoClient = scope.ServiceProvider.GetRequiredService<IMongoClient>();
             var settings = scope.ServiceProvider.GetRequiredService<MongoDbSettings>();

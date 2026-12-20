@@ -33,7 +33,7 @@ namespace ImovPlan.API.Controllers
             }
 
             var address = await _locationProvider.GetAddressByCepAsync(normalizedCep);
-            
+
             if (address == null)
             {
                 return NotFound(new { Message = "CEP não encontrado." });

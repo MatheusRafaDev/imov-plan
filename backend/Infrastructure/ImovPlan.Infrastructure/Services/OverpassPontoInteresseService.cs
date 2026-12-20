@@ -29,12 +29,12 @@ namespace ImovPlan.Infrastructure.Services
             categoriasList.Sort();
 
             _logger.LogInformation("Buscando pontos de interesse na Overpass API para lat:{Lat} lon:{Lon}", latitude, longitude);
-            
+
             var query = BuildOverpassQuery(latitude, longitude, raioMetros, categoriasList);
             var content = new StringContent(query, Encoding.UTF8, "application/x-www-form-urlencoded");
 
             using var response = await _httpClient.PostAsync("https://overpass-api.de/api/interpreter", content, cancellationToken);
-            
+
             if (!response.IsSuccessStatusCode)
             {
                 _logger.LogWarning("Falha ao buscar Overpass API: {Status}", response.StatusCode);
@@ -42,7 +42,7 @@ namespace ImovPlan.Infrastructure.Services
             }
 
             OverpassResponse? overpassData = null;
-            try 
+            try
             {
                 var jsonResponse = await response.Content.ReadAsStringAsync(cancellationToken);
                 overpassData = JsonSerializer.Deserialize<OverpassResponse>(jsonResponse, new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
@@ -71,7 +71,7 @@ namespace ImovPlan.Infrastructure.Services
                             var dist = HaversineDistance(latitude, longitude, elemLat, elemLon);
                             var tags = element.Tags ?? new Dictionary<string, string>();
                             tags["source"] = "osm";
-                            
+
                             resultados.Add(new PontoInteresse
                             {
                                 IdOsm = element.Id.ToString(),

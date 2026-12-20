@@ -48,7 +48,9 @@ public class ParticipanteRepositoryExtensionsTests
 
     private static Participante[] PorPlano(params string[] ids) => ids.Select((id, index) => new Participante
     {
-        Id = id, PlanejamentoId = "plano", CreatedAt = new DateTime(2026, 1, 1).AddMinutes(index)
+        Id = id,
+        PlanejamentoId = "plano",
+        CreatedAt = new DateTime(2026, 1, 1).AddMinutes(index)
     }).ToArray();
 
     private static async Task<IReadOnlyList<Participante>> Resolver(Planejamento plano, params Participante[] participantes)
