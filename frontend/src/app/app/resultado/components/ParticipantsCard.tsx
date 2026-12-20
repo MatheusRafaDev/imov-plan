@@ -9,9 +9,10 @@ import { User } from "lucide-react";
 
 interface ParticipantsCardProps {
   participantes: ParticipanteSummary[];
+  metasPorPessoa?: Record<string, number>;
 }
 
-export function ParticipantsCard({ participantes }: ParticipantsCardProps) {
+export function ParticipantsCard({ participantes, metasPorPessoa = {} }: ParticipantsCardProps) {
   if (!participantes || participantes.length === 0) return null;
 
   return (
@@ -22,7 +23,10 @@ export function ParticipantsCard({ participantes }: ParticipantsCardProps) {
       </div>
 
       <div className="space-y-6">
-        {participantes.map((p) => (
+        {participantes.map((p) => {
+          const metaIndividual = Number(metasPorPessoa[p.participanteId] || 0);
+          const diffMeta = metaIndividual > 0 ? p.saldoFinal - metaIndividual : 0;
+          return (
           <div key={p.participanteId} className="flex flex-col gap-2">
             <div className="flex flex-wrap justify-between items-end gap-2">
               <div>
@@ -45,8 +49,21 @@ export function ParticipantsCard({ participantes }: ParticipantsCardProps) {
               </div>
             </div>
             <ProgressBar value={p.percentualDoTotal} showValue={false} height="h-1.5" />
+            {metaIndividual > 0 && (
+              <div className="flex items-center justify-between text-xs text-muted-foreground">
+                <span>
+                  Meta: <strong className="text-foreground"><Currency value={metaIndividual} /></strong>
+                </span>
+                <span className={diffMeta >= 0 ? "text-success font-medium" : "text-destructive font-medium"}>
+                  {diffMeta >= 0
+                    ? <>Meta atingida (+<Currency value={diffMeta} />)</>
+                    : <>Falta <Currency value={Math.abs(diffMeta)} /></>}
+                </span>
+              </div>
+            )}
           </div>
-        ))}
+          );
+        })}
       </div>
     </Card>
   );

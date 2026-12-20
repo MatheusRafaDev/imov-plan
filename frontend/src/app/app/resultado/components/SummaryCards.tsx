@@ -131,6 +131,46 @@ export function SummaryCards({ summary, progressoAtual }: SummaryCardsProps) {
           </div>
         </div>
       </Card>
+
+      <Card className="p-6 border-border/50 rounded-xl flex flex-col justify-between">
+        <div className="flex items-center gap-2 mb-3">
+          <TrendingUp className="w-5 h-5 text-accent" />
+          <h3 className="font-display text-lg font-medium">Quanto ainda falta</h3>
+        </div>
+
+        {(() => {
+          const falta = Math.max(0, summary.totalNecessario - valorAtual);
+          const hoje = new Date();
+          const dataAlvo = summary.dataPrevistaAlvo ? new Date(summary.dataPrevistaAlvo) : null;
+          const mesesRestantes = dataAlvo
+            ? Math.max(0, (dataAlvo.getUTCFullYear() - hoje.getFullYear()) * 12 + (dataAlvo.getUTCMonth() - hoje.getMonth()))
+            : null;
+
+          if (falta <= 0) {
+            return (
+              <div>
+                <p className="text-3xl font-display font-medium text-success">Meta atingida!</p>
+                <p className="text-sm text-muted-foreground mt-1">Você já alcançou o valor necessário.</p>
+              </div>
+            );
+          }
+
+          return (
+            <div>
+              <p className="text-3xl font-display font-medium text-foreground num">
+                <Currency value={falta} />
+              </p>
+              <p className="text-sm text-muted-foreground mt-1">
+                {mesesRestantes !== null
+                  ? mesesRestantes === 0
+                    ? "Menos de 1 mês restante"
+                    : `${mesesRestantes} ${mesesRestantes === 1 ? "mês restante" : "meses restantes"}`
+                  : `para atingir ${new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(summary.totalNecessario)}`}
+              </p>
+            </div>
+          );
+        })()}
+      </Card>
     </div>
   );
 }

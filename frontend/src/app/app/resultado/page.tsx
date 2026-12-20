@@ -178,7 +178,10 @@ export default function ResultadoPage() {
       <div className="space-y-4 animate-fade-in-up w-full min-w-0" style={{ animationDelay: "200ms" }}>
         <div className="grid lg:grid-cols-2 gap-4">
           <FinancialSummaryCard summary={summary} detalhesMensais={backendData.detalhesMensais} />
-          <ParticipantsCard participantes={participantes} />
+          <ParticipantsCard
+            participantes={participantes}
+            metasPorPessoa={Object.fromEntries(pessoas.map((pessoa) => [pessoa.id, Number(pessoa.meta_individual || 0)]))}
+          />
         </div>
         <ContributionComparisonCard
           saldoAtual={saldoAtualExibido}
