@@ -14,6 +14,7 @@ import { ResultadoPageSkeleton } from "@/components/Skeleton";
 import { SummaryCards } from "./components/SummaryCards";
 import { ParticipantsCard } from "./components/ParticipantsCard";
 import { FinancialSummaryCard } from "./components/FinancialSummaryCard";
+import { ContributionComparisonCard } from "./components/ContributionComparisonCard";
 import { ExportPlanDropdown } from "@/components/ExportPlanDropdown";
 
 import { 
@@ -41,7 +42,8 @@ export default function ResultadoPage() {
     backendData,
     calculating,
     isDraftLoading,
-    progressoAtual
+    progressoAtual,
+    saldoPlanejadoAtual,
   } = usePlanLogic();
 
   const router = useRouter();
@@ -141,6 +143,13 @@ export default function ResultadoPage() {
       {/* Summary Cards */}
       <div className="animate-fade-in-up w-full min-w-0" style={{ animationDelay: "100ms" }}>
         <SummaryCards summary={summary} progressoAtual={progressoAtual} />
+      </div>
+
+      <div className="animate-fade-in-up w-full min-w-0" style={{ animationDelay: "125ms" }}>
+        <ContributionComparisonCard
+          saldoAtual={progressoAtual}
+          saldoPlanejado={saldoPlanejadoAtual}
+        />
       </div>
 
       {/* Investment Chart */}

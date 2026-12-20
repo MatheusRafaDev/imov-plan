@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { BackendSimulacaoResult } from "@/types/simulacao";
 import type { Pessoa } from "@/context/PlanContext";
-import { calcularSaldoAtual } from "./saldoAtual";
+import { calcularSaldoAtual, calcularSaldoPlanejadoAtual } from "./saldoAtual";
 
 function createResult(): BackendSimulacaoResult {
   return {
@@ -147,5 +147,26 @@ describe("calcularSaldoAtual", () => {
 
     expect(resultado.saldoTotal).toBe(11080);
     expect(resultado.saldoPorPessoa.p1).toBe(11080);
+  });
+});
+
+describe("calcularSaldoPlanejadoAtual", () => {
+  it("recalcula o saldo de hoje usando o aporte mensal planejado", () => {
+    const resultadoAtual = createResult();
+    resultadoAtual.detalhesMensais![1].aporteMensal = 500;
+    resultadoAtual.detalhesMensais![1].totalAcumulado = 10540;
+    resultadoAtual.detalhesMensais![1].participantes![0].aporteMensal = 500;
+    resultadoAtual.detalhesMensais![1].participantes![0].saldo = 10540;
+
+    const resultado = calcularSaldoPlanejadoAtual({
+      result: resultadoAtual,
+      pessoas,
+      extras: [],
+      tipoInvestimento: "cdb_100",
+      hoje: { ano: 2026, mes: 5, dia: 15 },
+    });
+
+    expect(resultado.saldoTotal).toBeCloseTo(11032.2915, 4);
+    expect(resultado.saldoPorPessoa.p1).toBeCloseTo(11032.2915, 4);
   });
 });

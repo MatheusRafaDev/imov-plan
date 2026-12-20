@@ -26,6 +26,11 @@ export type SaldoAtual = {
   saldoPorPessoa: Record<string, number>;
 };
 
+export type SaldoPlanejadoInput = Omit<
+  SaldoAtualInput,
+  "mesesConcluidos" | "valorJaGuardado"
+>;
+
 function parseMes(dataReferencia?: string): { ano: number; mes: number } | null {
   const match = String(dataReferencia || "").match(/^(\d{4})-(\d{2})/);
   if (!match) return null;
@@ -190,7 +195,7 @@ export function calcularSaldoAtual({
     }
 
     const rowMes = parseMes(rowMesAtual.dataReferencia);
-    let rowExtras = extras.filter((extra) => {
+    const rowExtras = extras.filter((extra) => {
       const match = String(extra.data || "").match(/^(\d{4})-(\d{2})/);
       return (
         !!rowMes &&
@@ -268,6 +273,139 @@ export function calcularSaldoAtual({
         if (participante) saldoPorPessoa[pessoa.id] = Number(participante.saldo || 0);
       }
     }
+  }
+
+  normalizarPorPessoa(saldoPorPessoa, pessoasEfetivas, saldoTotal);
+  return { saldoTotal, saldoPorPessoa };
+}
+
+export function calcularSaldoPlanejadoAtual({
+  result,
+  pessoas = [],
+  extras = [],
+  tipoInvestimento,
+  hoje,
+  diaAportePadrao = 5,
+  diasDoAportePorMes = {},
+}: SaldoPlanejadoInput): SaldoAtual {
+  if (!result) {
+    const saldoPorPessoa: Record<string, number> = {};
+    pessoas.forEach((pessoa) => {
+      saldoPorPessoa[pessoa.id] = Number(pessoa.valorInicial ?? pessoa.valorAtual ?? 0);
+    });
+    const saldoTotal = pessoas.reduce(
+      (total, pessoa) => total + Number(saldoPorPessoa[pessoa.id] || 0),
+      0
+    );
+    return { saldoTotal, saldoPorPessoa };
+  }
+
+  const pessoasEfetivas: Pessoa[] =
+    pessoas.length > 0
+      ? pessoas
+      : (result.participantesSnapshot || []).map((p) => ({
+          id: p.participanteId,
+          nome: p.nome,
+          renda_mensal: 0,
+          renda_complementar: 0,
+          gastos_mensais: 0,
+          aporte_mensal: Number(p.aporteMensal || 0),
+          valorInicial: Number(p.valorInicial || 0),
+          diaAporte: p.diaAporte,
+        }));
+
+  const saldoPorPessoa: Record<string, number> = {};
+  pessoasEfetivas.forEach((pessoa) => {
+    saldoPorPessoa[pessoa.id] = Number(pessoa.valorInicial ?? pessoa.valorAtual ?? 0);
+  });
+
+  const rowInicial = (result.detalhesMensais || []).find((row) => row.mes === 0);
+  let saldoTotal = Number(rowInicial?.totalAcumulado ?? result.valorJaGuardado ?? 0);
+  if (rowInicial?.participantes) {
+    pessoasEfetivas.forEach((pessoa, indice) => {
+      const participante = findParticipante(rowInicial.participantes || [], pessoa, indice);
+      if (participante) saldoPorPessoa[pessoa.id] = Number(participante.saldo || 0);
+    });
+  }
+
+  const mesesEvolucao = (result.detalhesMensais || [])
+    .filter((row) => row.mes > 0)
+    .sort((a, b) => a.mes - b.mes);
+
+  for (const row of mesesEvolucao) {
+    const mesReferencia = parseMes(row.dataReferencia);
+    if (!mesReferencia) continue;
+
+    const antesDoMes =
+      hoje.ano < mesReferencia.ano ||
+      (hoje.ano === mesReferencia.ano && hoje.mes < mesReferencia.mes);
+    if (antesDoMes) break;
+
+    const mesAtual =
+      hoje.ano === mesReferencia.ano && hoje.mes === mesReferencia.mes;
+    const rowExtras = extras.filter((extra) => {
+      const match = String(extra.data || "").match(/^(\d{4})-(\d{2})/);
+      return (
+        !!match &&
+        Number(match[1]) === mesReferencia.ano &&
+        Number(match[2]) === mesReferencia.mes
+      );
+    });
+    if (rowExtras.length === 0 && mesReferencia) {
+      const data = `${mesReferencia.ano}-${String(mesReferencia.mes).padStart(2, "0")}-01`;
+      if (Number(row.aportesExtras || 0) > 0) {
+        rowExtras.push({
+          data,
+          valor: Number(row.aportesExtras || 0),
+          origem: "Aporte Extra",
+          tipo: "aporte",
+        });
+      }
+      if (Number(row.retiradas || 0) > 0) {
+        rowExtras.push({
+          data,
+          valor: Number(row.retiradas || 0),
+          origem: "Retirada",
+          tipo: "retirada",
+        });
+      }
+    }
+
+    const evolucaoMes = calcularEvolucaoDiariaDoMes({
+      dataReferencia: row.dataReferencia,
+      saldoInicialMes: saldoTotal,
+      saldosIniciaisPorPessoa: saldoPorPessoa,
+      aporteRegular: pessoasEfetivas.reduce(
+        (total, pessoa) => total + Number(pessoa.aporte_mensal || 0),
+        0
+      ),
+      diaAporteRegular:
+        diasDoAportePorMes[row.mes] ?? diaAportePadrao ?? 5,
+      aportesParticipantes: pessoasEfetivas.map((pessoa) => ({
+        pessoaId: pessoa.id,
+        pessoaNome: pessoa.nome,
+        valor: Number(pessoa.aporte_mensal || 0),
+        diaAporte: pessoa.diaAporte ?? diasDoAportePorMes[row.mes] ?? diaAportePadrao ?? 5,
+      })),
+      aportesExtras: rowExtras,
+      taxaCdiAnual: Number(result.taxaCdiAnual || 0),
+      tipoInvestimento,
+      mesSimulacao: row.mes,
+      percentualCdi: tipoInvestimento ? undefined : result.percentualCdi,
+    });
+
+    const dia = mesAtual
+      ? evolucaoMes.dias.find((item) => item.dia === hoje.dia) ??
+        evolucaoMes.dias[evolucaoMes.dias.length - 1]
+      : evolucaoMes.dias[evolucaoMes.dias.length - 1];
+
+    if (!dia) continue;
+    saldoTotal = Number(dia.saldoFinal || 0);
+    pessoasEfetivas.forEach((pessoa) => {
+      if (dia.saldoPorPessoa?.[pessoa.id] !== undefined) {
+        saldoPorPessoa[pessoa.id] = Number(dia.saldoPorPessoa[pessoa.id]);
+      }
+    });
   }
 
   normalizarPorPessoa(saldoPorPessoa, pessoasEfetivas, saldoTotal);

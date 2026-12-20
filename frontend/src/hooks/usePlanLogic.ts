@@ -3,7 +3,7 @@ import { usePlanStore } from '@/store/usePlanStore';
 import { useSaveDraft, usePlanDraft, formatDraftPayload, formatarDataCheckpoint } from '@/hooks/usePlanDraft';
 import { useCalcularSimulacao, useUltimaSimulacao } from '@/hooks/useSimulacao';
 import { useDebouncedCallback } from 'use-debounce';
-import { calcularSaldoAtual } from '@/lib/saldoAtual';
+import { calcularSaldoAtual, calcularSaldoPlanejadoAtual } from '@/lib/saldoAtual';
 import { getBrasiliaToday, toLocalDateIso } from '@/utils/dates';
 
 
@@ -227,6 +227,18 @@ export function usePlanLogic() {
     };
   }, [state.objetivo, state.pessoas, state.mesesConcluidos, state.aportesExtras, state.diasDoAportePorMes, state.diaDoAporte, simulacaoData]);
 
+  const saldoPlanejadoAtual = useMemo(() => {
+    return calcularSaldoPlanejadoAtual({
+      result: simulacaoData ?? null,
+      pessoas: state.pessoas,
+      extras: state.aportesExtras,
+      tipoInvestimento: state.objetivo?.tipoInvestimento ?? "cdb_100",
+      hoje: getBrasiliaToday(),
+      diaAportePadrao: state.diaDoAporte,
+      diasDoAportePorMes: state.diasDoAportePorMes,
+    }).saldoTotal;
+  }, [state.objetivo, state.pessoas, state.aportesExtras, state.diasDoAportePorMes, state.diaDoAporte, simulacaoData]);
+
   return {
     ...state,
     planoId,
@@ -238,5 +250,6 @@ export function usePlanLogic() {
     calcularBackend,
     progressoAtual,
     progressoAtualPorPessoa,
+    saldoPlanejadoAtual,
   };
 }
