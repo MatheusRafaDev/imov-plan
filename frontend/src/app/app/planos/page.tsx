@@ -388,7 +388,14 @@ export default function PlanosPage() {
                   {/* Grid de Indicadores Principais */}
                   <div className="grid grid-cols-2 gap-2.5 pt-1">
                     <div className="col-span-2 p-3 rounded-xl bg-secondary/30 border border-border/40">
-                      <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">Composição do saldo</p>
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">Projeção final</p>
+                        {sim && (
+                          <span className="text-[10px] text-muted-foreground">
+                            {sim.atingiuMeta ? `Ao atingir a meta (${sim.mesesParaAtingir}m)` : `Após ${sim.mesesParaAtingir}m`}
+                          </span>
+                        )}
+                      </div>
                       <div className="mt-1.5 grid grid-cols-2 divide-x divide-border/50">
                         <div className="pr-3">
                           <p className="text-[10px] text-muted-foreground">Total aportado</p>
@@ -413,17 +420,24 @@ export default function PlanosPage() {
                     <div className="p-2.5 rounded-xl bg-secondary/30 border border-border/40">
                       <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">Prazo da meta</p>
                       <p className="font-display text-sm font-semibold text-foreground num mt-0.5 flex items-center gap-1">
-                        <Clock className="h-3 w-3 text-muted-foreground inline" />
+                        <Clock className="h-3 w-3 text-muted-foreground shrink-0 inline" />
                         <span>
                           {sim
                             ? sim.atingiuMeta
                               ? `${sim.mesesParaAtingir} ${sim.mesesParaAtingir === 1 ? "mês" : "meses"}`
-                              : `Não atingida (>${sim.mesesParaAtingir}m)`
+                              : "Não atingida"
                             : plano.prazoMaxMeses
                               ? `${plano.prazoMaxMeses} meses`
                               : "-"}
                         </span>
                       </p>
+                      {sim && (
+                        <p className="text-[10px] text-muted-foreground mt-0.5 leading-tight">
+                          {sim.atingiuMeta
+                            ? "Meta alcançada no prazo"
+                            : `Precisa de mais de ${sim.mesesParaAtingir} meses`}
+                        </p>
+                      )}
                     </div>
                   </div>
 
