@@ -105,12 +105,12 @@ export default function PessoaCard({
   const sobra = rendaTotal - gastosTotais;
   const aporteAtual = Number(p.aporte_mensal || 0);
 
-  // O saldo acumulado é o valor do último mês (progresso da simulação) ou o último saldo informado
-  const valorBase = Number(p.valorAtual ?? p.valorInicial ?? 0);
+  // O valor inicial é o pontapé inicial na data de início (não deve ser sobrescrito pelo saldo projetado)
+  const valorBase = Number(p.valorInicial ?? p.valorAtual ?? 0);
   const saldoAcumulado = progressoAtual > 0 ? progressoAtual : valorBase;
 
   const [saldoEditado, setSaldoEditado] = useState<number | "" | null>(null);
-  const displaySaldo = saldoEditado !== null ? saldoEditado : (valorBase > 0 ? valorBase : saldoAcumulado);
+  const displaySaldo = saldoEditado !== null ? saldoEditado : valorBase;
 
   const role = index === 0 ? "Titular" : "Participante";
   const percent = totalGuardadoObjetivo > 0 ? Math.min(100, Math.max(0, (saldoAcumulado / totalGuardadoObjetivo) * 100)) : 0;
@@ -571,25 +571,20 @@ export default function PessoaCard({
           </div>
         </div>
 
-        {/* ── SEÇÃO 4: RESERVA ATUAL (JÁ GUARDADO HOJE) ────────────────────── */}
+        {/* ── SEÇÃO 4: RESERVA INICIAL (PONTAPÉ INICIAL) ────────────────────── */}
         <div className="bg-secondary/20 rounded-xl p-3.5 sm:p-4 border border-border/40 space-y-3">
           <div className="flex items-center justify-between">
             <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-2">
               <Coins className="h-3.5 w-3.5 text-accent" />
-              <span>Já Guardado Hoje</span>
+              <span>Valor Inicial Guardado</span>
             </p>
-            <span className="text-[11px] text-muted-foreground">Último saldo do participante</span>
+            <span className="text-[11px] text-muted-foreground">Pontapé inicial na data de início</span>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-start">
             <div className="space-y-1.5">
               <div className="flex items-center justify-between">
-                <Label className="text-xs font-medium text-foreground">Saldo Atual (R$)</Label>
-                {saldoAcumulado > valorBase && (
-                  <span className="text-[10px] text-success font-semibold flex items-center gap-1">
-                    <Sparkles className="h-3 w-3" /> Atualizado c/ rendimento
-                  </span>
-                )}
+                <Label className="text-xs font-medium text-foreground">Saldo Inicial (R$)</Label>
               </div>
               <MoneyInput
                 variant="money"
@@ -600,8 +595,8 @@ export default function PessoaCard({
                   setSaldoEditado(val);
                   const numVal = val === "" ? 0 : val;
                   atualizarPessoa(p.id, {
+                    valorInicial: numVal,
                     valorAtual: numVal,
-                    dataValorAtual: new Date().toISOString()
                   });
                 }}
                 placeholder="0,00"

@@ -4,6 +4,7 @@ import { useState, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { useAuth } from "@/context/AuthContext";
 import { UsuarioService, UpdateProfilePayload } from "@/services/UsuarioService";
+import api from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { DateInput } from "@/components/DateInput";
 import { Input } from "@/components/ui/input";
@@ -24,6 +25,7 @@ import {
   ArrowRight,
   LogOut,
   X,
+  Download,
 } from "lucide-react";
 
 export default function PerfilPage() {
@@ -37,6 +39,7 @@ export default function PerfilPage() {
   // Redefinicao de senha via email
   const [sendingResetEmail, setSendingResetEmail] = useState(false);
   const [resetEmailSent, setResetEmailSent] = useState(false);
+  const [isExporting, setIsExporting] = useState(false);
 
   // Renderização instantânea: inicializa diretamente com os dados já presentes no usuário
   const [name, setName] = useState(user?.name || "");
@@ -134,6 +137,32 @@ export default function PerfilPage() {
       }
     } finally {
       setSendingResetEmail(false);
+    }
+  };
+
+  const handleExportarDados = async () => {
+    setIsExporting(true);
+    const toastId = toast.loading("Preparando exportação dos dados...");
+
+    try {
+      const response = await api.get("/plano/exportar-dados");
+      const json = JSON.stringify(response.data, null, 2);
+      const blob = new Blob([json], { type: "application/json;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      const data = new Date().toISOString().slice(0, 10);
+      link.href = url;
+      link.download = `imov-plan-dados-${data}.json`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+      toast.success("Dados exportados com sucesso!", { id: toastId });
+    } catch (error) {
+      console.error("[PerfilPage] Erro ao exportar dados:", error);
+      toast.error("Não foi possível exportar os dados.", { id: toastId });
+    } finally {
+      setIsExporting(false);
     }
   };
 
@@ -292,6 +321,28 @@ export default function PerfilPage() {
                 </Button>
               </div>
             )}
+          </Card>
+
+          {/* Exportar Dados */}
+          <Card className="border-border/60 bg-white dark:bg-card p-6 shadow-soft flex flex-col justify-between">
+            <div className="mb-4">
+              <h3 className="text-sm font-semibold text-foreground flex items-center gap-2 mb-1">
+                <Download className="h-4 w-4 text-accent" /> Exportar Dados
+              </h3>
+              <p className="text-xs text-muted-foreground">
+                Baixe uma cópia em JSON com todos os seus planejamentos e dados da conta.
+              </p>
+            </div>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => void handleExportarDados()}
+              disabled={isExporting}
+              className="w-full border-border/70 hover:bg-secondary/60 font-medium shadow-sm gap-2 transition-all"
+            >
+              <Download className={`h-4 w-4 ${isExporting ? "animate-pulse" : ""}`} />
+              <span>{isExporting ? "Exportando..." : "Exportar dados"}</span>
+            </Button>
           </Card>
 
           {/* Sessão / Sair da Conta */}

@@ -1,15 +1,13 @@
 "use client";
 
-import { ReactNode, useState } from "react";
+import { ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Building2, Users, Calculator, LineChart, LogOut, Key, HardHat, LayoutGrid, User, Download } from "lucide-react";
+import { Building2, Users, Calculator, LineChart, LogOut, Key, HardHat, LayoutGrid, User } from "lucide-react";
 import { Logo } from "@/components/Logo";
 import { useAuth } from "@/context/AuthContext";
 import { usePlanLogic } from "@/hooks/usePlanLogic";
 import { Button } from "@/components/ui/button";
-import api from "@/lib/api";
-import { toast } from "sonner";
 
 export const navPorCenario = {
   entrada: [
@@ -38,33 +36,6 @@ export const AppShell = ({ children }: { children: ReactNode }) => {
   const nav = navPorCenario[cenario] ?? navPorCenario.entrada;
   const homeHref = nav[0]?.to ?? "/app/imovel";
   const isStep1Filled = !!(objetivo && objetivo.valorImovel && objetivo.valorImovel > 0);
-  const [isExporting, setIsExporting] = useState(false);
-
-  const handleExportarDados = async () => {
-    setIsExporting(true);
-    const toastId = toast.loading("Preparando exportação dos dados...");
-
-    try {
-      const response = await api.get("/plano/exportar-dados");
-      const json = JSON.stringify(response.data, null, 2);
-      const blob = new Blob([json], { type: "application/json;charset=utf-8" });
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      const data = new Date().toISOString().slice(0, 10);
-      link.href = url;
-      link.download = `imov-plan-dados-${data}.json`;
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      URL.revokeObjectURL(url);
-      toast.success("Dados exportados com sucesso!", { id: toastId });
-    } catch (error) {
-      console.error("[AppShell] Erro ao exportar dados:", error);
-      toast.error("Não foi possível exportar os dados.", { id: toastId });
-    } finally {
-      setIsExporting(false);
-    }
-  };
 
   const handleNavClick = (targetPath: string) => {
     if (targetPath === "/app/planejamento" || targetPath === "/app/resultado") {
@@ -136,19 +107,6 @@ export const AppShell = ({ children }: { children: ReactNode }) => {
           </nav>
 
           <div className="flex items-center gap-1 lg:gap-2">
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={() => void handleExportarDados()}
-              disabled={isExporting}
-              className="gap-1.5 text-muted-foreground hover:text-foreground"
-              title="Exportar todos os dados do usuário"
-            >
-              <Download className={`h-4 w-4 ${isExporting ? "animate-pulse" : ""}`} />
-              <span className="hidden xl:inline">{isExporting ? "Exportando..." : "Exportar dados"}</span>
-            </Button>
-
             {(() => {
               const isPerfilActive = pathname?.startsWith("/app/perfil");
               return (
