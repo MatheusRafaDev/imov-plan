@@ -239,8 +239,8 @@ export function usePlanLogic() {
     };
   }, [state.objetivo, state.pessoas, state.mesesConcluidos, state.aportesExtras, state.diasDoAportePorMes, state.diaDoAporte, simulacaoData]);
 
-  const saldoPlanejadoAtual = useMemo(() => {
-    return calcularSaldoPlanejadoAtual({
+  const { saldoPlanejadoAtual, saldoPlanejadoAtualPorPessoa } = useMemo(() => {
+    const saldoPlanejado = calcularSaldoPlanejadoAtual({
       result: simulacaoData ?? null,
       pessoas: state.pessoas,
       extras: state.aportesExtras,
@@ -248,7 +248,11 @@ export function usePlanLogic() {
       hoje: getBrasiliaToday(),
       diaAportePadrao: state.diaDoAporte,
       diasDoAportePorMes: state.diasDoAportePorMes,
-    }).saldoTotal;
+    });
+    return {
+      saldoPlanejadoAtual: saldoPlanejado.saldoTotal,
+      saldoPlanejadoAtualPorPessoa: saldoPlanejado.saldoPorPessoa,
+    };
   }, [state.objetivo, state.pessoas, state.aportesExtras, state.diasDoAportePorMes, state.diaDoAporte, simulacaoData]);
 
   return {
@@ -263,5 +267,6 @@ export function usePlanLogic() {
     progressoAtual,
     progressoAtualPorPessoa,
     saldoPlanejadoAtual,
+    saldoPlanejadoAtualPorPessoa,
   };
 }

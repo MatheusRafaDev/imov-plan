@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useEffect } from "react";
+import { useRef, useEffect, useMemo } from "react";
 import { usePlanLogic } from "@/hooks/usePlanLogic";
 import { Card } from "@/components/ui/card";
 import { useRouter, usePathname } from "next/navigation";
@@ -43,7 +43,10 @@ export default function ResultadoPage() {
     calculating,
     isDraftLoading,
     progressoAtual,
+    progressoAtualPorPessoa,
     saldoPlanejadoAtual,
+    saldoPlanejadoAtualPorPessoa,
+    pessoas,
   } = usePlanLogic();
 
   const router = useRouter();
@@ -78,6 +81,21 @@ export default function ResultadoPage() {
   const summary = extractSimulacaoSummary(backendData || null);
   const participantes = extractParticipantesSummary(backendData || null);
   const chartData = extractChartData(backendData || null);
+  const comparativoPorPessoa = useMemo(() => pessoas.map((pessoa) => ({
+    id: pessoa.id,
+    nome: pessoa.nome || "Participante",
+    saldoAtual: Number(progressoAtualPorPessoa[pessoa.id] || 0),
+    saldoPlanejado: Number(saldoPlanejadoAtualPorPessoa[pessoa.id] || 0),
+  })), [pessoas, progressoAtualPorPessoa, saldoPlanejadoAtualPorPessoa]);
+  const mesComMaiorFalha = useMemo(() => {
+    if (!backendData) return null;
+    const aportePlanejado = backendData.participantesSnapshot.reduce((total, pessoa) => total + Number(pessoa.aporteMensal || 0), 0);
+    return backendData.detalhesMensais
+      .filter((linha) => linha.mes > 0 && mesesConcluidos.includes(linha.mes))
+      .map((linha) => ({ ...linha, falta: aportePlanejado - Number(linha.aporteMensal || 0) }))
+      .filter((linha) => linha.falta > 0.005)
+      .sort((a, b) => b.falta - a.falta)[0] ?? null;
+  }, [backendData, mesesConcluidos]);
 
   const isLoading = isDraftLoading || (calculating && !summary);
 
@@ -145,13 +163,6 @@ export default function ResultadoPage() {
         <SummaryCards summary={summary} progressoAtual={progressoAtual} />
       </div>
 
-      <div className="animate-fade-in-up w-full min-w-0" style={{ animationDelay: "125ms" }}>
-        <ContributionComparisonCard
-          saldoAtual={progressoAtual}
-          saldoPlanejado={saldoPlanejadoAtual}
-        />
-      </div>
-
       {/* Investment Chart */}
       <div className="animate-fade-in-up w-full min-w-0" style={{ animationDelay: "150ms" }}>
         <InvestmentChart data={chartData} summary={summary} />
@@ -159,8 +170,20 @@ export default function ResultadoPage() {
 
       {/* Financial Summary & Participants */}
       <div className="grid lg:grid-cols-2 gap-4 animate-fade-in-up w-full min-w-0" style={{ animationDelay: "200ms" }}>
-        <FinancialSummaryCard summary={summary} />
+        <FinancialSummaryCard summary={summary} detalhesMensais={backendData.detalhesMensais} />
         <ParticipantsCard participantes={participantes} />
+        <div className="lg:col-span-2">
+          <ContributionComparisonCard
+            saldoAtual={progressoAtual}
+            saldoPlanejado={saldoPlanejadoAtual}
+            participantes={comparativoPorPessoa}
+            mesComMaiorFalha={mesComMaiorFalha ? {
+              mes: mesComMaiorFalha.mes,
+              data: mesComMaiorFalha.dataReferencia,
+              valor: mesComMaiorFalha.falta,
+            } : null}
+          />
+        </div>
       </div>
 
       {/* Table */}

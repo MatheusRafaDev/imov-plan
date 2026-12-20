@@ -4,16 +4,18 @@ import { SimulacaoSummary } from "@/types/simulacao";
 import { Card } from "@/components/ui/card";
 import { Wallet } from "lucide-react";
 import { Currency } from "@/components/ui/Currency";
+import type { BackendDetalheMensal } from "@/types/simulacao";
 
 interface FinancialSummaryCardProps {
   summary: SimulacaoSummary | null;
+  detalhesMensais?: BackendDetalheMensal[];
 }
 
-export function FinancialSummaryCard({ summary }: FinancialSummaryCardProps) {
+export function FinancialSummaryCard({ summary, detalhesMensais = [] }: FinancialSummaryCardProps) {
   if (!summary) return null;
 
-  const totalRetirado = summary.totalRetirado || 0;
-  const totalAportesBruto = summary.totalInvestido - summary.valorJaGuardado + totalRetirado;
+  const totalAportesRegulares = detalhesMensais.reduce((total, mes) => total + Number(mes.aporteMensal || 0), 0);
+  const totalExtras = detalhesMensais.reduce((total, mes) => total + Number(mes.aportesExtras || 0), 0);
 
   return (
     <Card className="p-6 border-border/50 rounded-xl">
@@ -22,6 +24,8 @@ export function FinancialSummaryCard({ summary }: FinancialSummaryCardProps) {
         <h3 className="font-display text-lg font-medium">Resumo Financeiro</h3>
       </div>
 
+      <p className="mb-4 text-sm text-muted-foreground">Veja como cada entrada compõe o total acumulado.</p>
+
       <div className="space-y-1">
         <div className="flex flex-wrap justify-between items-center gap-2 py-4 border-b border-border/40">
           <span className="text-muted-foreground">Valor Inicial</span>
@@ -29,8 +33,13 @@ export function FinancialSummaryCard({ summary }: FinancialSummaryCardProps) {
         </div>
         
         <div className="flex flex-wrap justify-between items-center gap-2 py-4 border-b border-border/40">
-          <span className="text-muted-foreground">Aportes Regulares + Extras</span>
-          <span className="font-medium"><Currency value={totalAportesBruto} /></span>
+          <span className="text-muted-foreground">Aportes regulares</span>
+          <span className="font-medium">+<Currency value={totalAportesRegulares} /></span>
+        </div>
+
+        <div className="flex flex-wrap justify-between items-center gap-2 py-4 border-b border-border/40">
+          <span className="text-muted-foreground">Aportes extras</span>
+          <span className="font-medium">+<Currency value={totalExtras} /></span>
         </div>
 
         <div className="flex flex-wrap justify-between items-center gap-2 py-4 border-b border-border/40">
@@ -50,7 +59,7 @@ export function FinancialSummaryCard({ summary }: FinancialSummaryCardProps) {
         ) : null}
 
         <div className="flex flex-wrap justify-between items-center gap-2 pt-5">
-          <span className="text-muted-foreground font-medium">Saldo Final Acumulado</span>
+          <span className="text-muted-foreground font-medium">Total acumulado</span>
           <span className="text-xl md:text-2xl font-display font-medium text-primary">
             <Currency value={summary.totalAcumulado} />
           </span>
