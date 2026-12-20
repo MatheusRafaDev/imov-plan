@@ -391,17 +391,22 @@ export default function PlanosPage() {
 
                   {/* Grid de Indicadores Principais */}
                   <div className="grid grid-cols-2 gap-2.5 pt-1">
-                    <div className="p-2.5 rounded-xl bg-secondary/30 border border-border/40">
-                      <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">Total aportado</p>
-                      <p className="font-display text-sm font-semibold text-foreground num mt-0.5">
-                        {sim ? brl(sim.totalInvestido) : "-"}
-                      </p>
-                    </div>
-                    <div className="p-2.5 rounded-xl bg-secondary/30 border border-border/40">
-                      <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">Rendimentos</p>
-                      <p className="font-display text-sm font-semibold text-success num mt-0.5">
-                        {sim ? `+${brl(sim.lucroLiquido)}` : "-"}
-                      </p>
+                    <div className="col-span-2 p-3 rounded-xl bg-secondary/30 border border-border/40">
+                      <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">Composição do saldo</p>
+                      <div className="mt-1.5 grid grid-cols-2 divide-x divide-border/50">
+                        <div className="pr-3">
+                          <p className="text-[10px] text-muted-foreground">Total aportado</p>
+                          <p className="font-display text-sm font-semibold text-foreground num">
+                            {sim ? brl(sim.totalInvestido) : "-"}
+                          </p>
+                        </div>
+                        <div className="pl-3">
+                          <p className="text-[10px] text-muted-foreground">Rendimentos</p>
+                          <p className="font-display text-sm font-semibold text-success num">
+                            {sim ? `+${brl(sim.lucroLiquido)}` : "-"}
+                          </p>
+                        </div>
+                      </div>
                     </div>
                     <div className="p-2.5 rounded-xl bg-secondary/30 border border-border/40">
                       <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">Total retirado</p>
