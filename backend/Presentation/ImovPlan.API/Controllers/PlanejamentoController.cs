@@ -143,15 +143,7 @@ namespace ImovPlan.API.Controllers
             if (planejamento == null || string.IsNullOrEmpty(usuarioId) || planejamento.UsuarioId != usuarioId)
                 return NotFound(new { message = "Não encontrado." });
 
-            var participantes = new List<Participante>();
-            foreach (var pid in planejamento.ParticipantesIds ?? Enumerable.Empty<string>())
-            {
-                var participante = await _participanteRepository.GetByIdAsync(pid);
-                if (participante != null && string.Equals(participante.PlanejamentoId, planejamento.Id, StringComparison.Ordinal))
-                {
-                    participantes.Add(participante);
-                }
-            }
+            var participantes = (await _participanteRepository.ResolverDoPlanoAsync(planejamento)).ToList();
 
             // Get totalNecessario from CustosCompra subdocument
             var totalNecessario = planejamento.CustosCompra?.TotalNecessario ?? 0m;

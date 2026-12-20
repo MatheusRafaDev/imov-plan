@@ -43,7 +43,7 @@ namespace ImovPlan.API.Controllers
             if (planejamento == null || string.IsNullOrEmpty(usuarioId) || planejamento.UsuarioId != usuarioId)
                 return NotFound(new { message = "Não encontrado." });
 
-            var allParticipantes = await _participanteRepository.GetByPlanejamentoIdAsync(planejamentoId);
+            var allParticipantes = await _participanteRepository.ResolverDoPlanoAsync(planejamento);
             return Ok(allParticipantes);
         }
 

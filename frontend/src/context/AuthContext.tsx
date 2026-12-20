@@ -58,6 +58,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [error, setError] = useState<string | null>(null);
   const resetPlan = usePlanStore((state) => state.reset);
 
+  const linkStoredGuestPlan = async (userData: User) => {
+    if (typeof window === "undefined") return;
+    const planoId = usePlanStore.getState().planoId;
+    const sessionId = window.localStorage.getItem("imovplan_session_id");
+    if (!planoId || !sessionId) return;
+
+    try {
+      await api.post(`/plano/${planoId}/link-user`, null, { params: { usuarioId: userData.id, sessionId } });
+    } catch (err: any) {
+      // A falha é esperada para um plano já vinculado, inexistente ou de outra sessão.
+      // Não pode impedir o login.
+      if (err?.response?.status !== 404) console.warn("Não foi possível vincular o plano da sessão.", err);
+    }
+  };
+
   const dispatchAuthEvent = () => {
     if (typeof window !== "undefined") {
       window.dispatchEvent(new Event("imovplan:auth-changed"));
@@ -141,6 +156,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       queryClient.clear();
       setUser(userData);
       setUserCookie(userData);
+      await linkStoredGuestPlan(userData);
 
       dispatchAuthEvent();
       return { success: true };
@@ -162,6 +178,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       queryClient.clear();
       setUser(userData);
       setUserCookie(userData);
+      await linkStoredGuestPlan(userData);
       dispatchAuthEvent();
       return { success: true };
     } catch (err: any) {
@@ -182,6 +199,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       queryClient.clear();
       setUser(userData);
       setUserCookie(userData);
+      await linkStoredGuestPlan(userData);
       
       dispatchAuthEvent();
       return { success: true };

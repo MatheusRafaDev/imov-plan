@@ -54,7 +54,7 @@ namespace ImovPlan.Application.Services
         {
             try
             {
-                var planejamento = await _planejamentoRepo.GetByUsuarioIdAsync(usuarioId);
+                var planejamento = await GetPlanoPreferencialDoUsuarioAsync(usuarioId);
                 if (planejamento == null) return null;
 
                 return await BuildDraftDtoAsync(planejamento);
@@ -123,6 +123,7 @@ namespace ImovPlan.Application.Services
             }
 
             planejamento.UsuarioId = usuarioId;
+            planejamento.SessionId = null;
             await _planejamentoRepo.UpdateAsync(id, planejamento);
             return true;
         }
@@ -148,7 +149,7 @@ namespace ImovPlan.Application.Services
             await userLock.WaitAsync();
             try
             {
-                var existing = await _planejamentoRepo.GetByUsuarioIdAsync(usuarioId);
+                var existing = await GetPlanoPreferencialDoUsuarioAsync(usuarioId);
                 if (existing != null)
                 {
                     return await BuildDraftDtoAsync(existing);
@@ -523,7 +524,7 @@ namespace ImovPlan.Application.Services
             var planejamentos = await _planejamentoRepo.GetAllByUsuarioIdAsync(usuarioId);
             foreach (var planejamento in planejamentos)
             {
-                await DeletePlanejamentoCascadeAsync(planejamento.Id);
+                await DeletePlanejamentoCascadeAsync(planejamento);
             }
         }
 
@@ -536,18 +537,19 @@ namespace ImovPlan.Application.Services
             if (string.IsNullOrEmpty(usuarioIdAutenticado) || planejamento.UsuarioId != usuarioIdAutenticado)
                 return false;
 
-            await DeletePlanejamentoCascadeAsync(id);
+            await DeletePlanejamentoCascadeAsync(planejamento);
             return true;
         }
 
-        private async Task DeletePlanejamentoCascadeAsync(string planejamentoId)
+        private async Task DeletePlanejamentoCascadeAsync(Planejamento planejamento)
         {
+            var planejamentoId = planejamento.Id;
             // Remove gastos pelo plano antes dos participantes para também limpar
             // registros órfãos de saves antigos.
             await _gastoDetalhadoRepo.DeleteByPlanejamentoIdAsync(planejamentoId);
 
             // Deletar Participantes
-            var participantes = await _participanteRepo.GetByPlanejamentoIdAsync(planejamentoId);
+            var participantes = await _participanteRepo.ResolverDoPlanoAsync(planejamento);
             foreach (var p in participantes)
             {
                 await _participanteRepo.DeleteAsync(p.Id);
@@ -574,7 +576,7 @@ namespace ImovPlan.Application.Services
             List<Participante> participantesDoPlano;
             try
             {
-                participantesDoPlano = (await _participanteRepo.GetByPlanejamentoIdAsync(id))?.ToList() ?? new List<Participante>();
+                participantesDoPlano = (await _participanteRepo.ResolverDoPlanoAsync(planejamento)).ToList();
             }
             catch (Exception ex)
             {
@@ -721,6 +723,21 @@ namespace ImovPlan.Application.Services
                 AportesRegularesEditadosPorPessoa = aportesRegularesEditadosPorPessoa,
                 MesesConcluidos = planejamento.MesesConcluidos ?? new List<int>(),
             };
+        }
+
+        // O ID persistido no frontend continua sendo a prioridade. Este fallback só é
+        // usado quando ele não existe (por exemplo, após logout) e evita que um novo
+        // rascunho vazio esconda um plano já preenchido.
+        private async Task<Planejamento?> GetPlanoPreferencialDoUsuarioAsync(string usuarioId)
+        {
+            var planos = await _planejamentoRepo.GetAllByUsuarioIdAsync(usuarioId);
+            foreach (var plano in planos)
+            {
+                if ((await _participanteRepo.ResolverDoPlanoAsync(plano)).Count > 0)
+                    return plano;
+            }
+
+            return planos.FirstOrDefault();
         }
 
         /// <summary>

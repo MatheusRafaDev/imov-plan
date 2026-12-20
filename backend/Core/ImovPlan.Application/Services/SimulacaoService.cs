@@ -65,32 +65,13 @@ namespace ImovPlan.Application.Services
             var aportesSnapshotPorPessoa = new Dictionary<string, decimal>();
             var nomesIndividuais = new Dictionary<string, string>();
 
-            foreach (var pid in planejamento.ParticipantesIds ?? Enumerable.Empty<string>())
+            foreach (var p in await _participanteRepo.ResolverDoPlanoAsync(planejamento))
             {
-                if (participantesDb.ContainsKey(pid)) continue;
-                var p = await _participanteRepo.GetByIdAsync(pid);
-                if (p != null && string.Equals(p.PlanejamentoId, planejamento.Id, StringComparison.Ordinal))
-                {
-                    participantesDb[pid] = p;
-                    var saldoInicial = p.ValorAtual ?? p.PatrimonioInicial?.Valor ?? 0m;
-                    saldosIndividuais[pid] = saldoInicial;
-                    aportesSnapshotPorPessoa[pid] = p.AporteMensal;
-                    nomesIndividuais[pid] = p.Nome ?? string.Empty;
-                }
-            }
-
-            if (participantesDb.Count == 0)
-            {
-                var planParts = await _participanteRepo.GetByPlanejamentoIdAsync(planejamento.Id);
-                foreach (var p in planParts)
-                {
-                    if (participantesDb.ContainsKey(p.Id)) continue;
-                    participantesDb[p.Id] = p;
-                    var saldoInicial = p.ValorAtual ?? p.PatrimonioInicial?.Valor ?? 0m;
-                    saldosIndividuais[p.Id] = saldoInicial;
-                    aportesSnapshotPorPessoa[p.Id] = p.AporteMensal;
-                    nomesIndividuais[p.Id] = p.Nome ?? string.Empty;
-                }
+                participantesDb[p.Id] = p;
+                var saldoInicial = p.ValorAtual ?? p.PatrimonioInicial?.Valor ?? 0m;
+                saldosIndividuais[p.Id] = saldoInicial;
+                aportesSnapshotPorPessoa[p.Id] = p.AporteMensal;
+                nomesIndividuais[p.Id] = p.Nome ?? string.Empty;
             }
 
             var aportesMensaisRequest = request.AportesMensais ?? new List<AporteMensalDto>();
