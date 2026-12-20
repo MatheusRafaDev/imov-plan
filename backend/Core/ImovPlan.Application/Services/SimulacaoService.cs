@@ -139,24 +139,18 @@ namespace ImovPlan.Application.Services
             var dataReferencia = dataInicio;
 
             var saldoInicialTotal = saldosIndividuais.Values.Sum();
-            var saldoConjunto = request.ValorJaGuardado.HasValue && request.ValorJaGuardado.Value >= 0m
-                ? request.ValorJaGuardado.Value
-                : (saldoInicialTotal > 0 ? saldoInicialTotal : (planejamento.ValorJaGuardado ?? 0m));
+            // Quando os participantes já possuem saldo inicial próprio, preservamos os valores
+            // individuais no Mês 0 sem ratear request.ValorJaGuardado (evita distorções e contagem dupla).
+            var saldoConjunto = saldoInicialTotal > 0
+                ? saldoInicialTotal
+                : (request.ValorJaGuardado.HasValue && request.ValorJaGuardado.Value >= 0m
+                    ? request.ValorJaGuardado.Value
+                    : (planejamento.ValorJaGuardado ?? 0m));
 
-            // O total exibido nunca pode divergir da soma por participante. Rateia um
-            // saldo global informado entre os participantes, inclusive se todos comeÃ§am zerados.
-            if (participantesDb.Count > 0 && saldoConjunto != saldoInicialTotal)
+            if (participantesDb.Count > 0 && saldoInicialTotal == 0 && saldoConjunto > 0)
             {
-                if (saldoInicialTotal > 0)
-                {
-                    foreach (var pid in participantesDb.Keys.ToList())
-                        saldosIndividuais[pid] *= saldoConjunto / saldoInicialTotal;
-                }
-                else
-                {
-                    var parcela = saldoConjunto / participantesDb.Count;
-                    foreach (var pid in participantesDb.Keys.ToList()) saldosIndividuais[pid] = parcela;
-                }
+                var parcela = saldoConjunto / participantesDb.Count;
+                foreach (var pid in participantesDb.Keys.ToList()) saldosIndividuais[pid] = parcela;
             }
 
             var valorJaGuardado = saldoConjunto;

@@ -131,45 +131,6 @@ export function SummaryCards({ summary, progressoAtual }: SummaryCardsProps) {
           </div>
         </div>
       </Card>
-
-      <Card className="p-6 border-border/50 rounded-xl">
-        <div className="flex items-center gap-2 mb-4">
-          <Wallet className="w-5 h-5 text-muted-foreground" />
-          <h3 className="font-display text-lg font-medium">Resumo Financeiro</h3>
-        </div>
-
-        <div className="space-y-3">
-          <div className="flex justify-between items-center py-2 border-b border-border/40">
-            <span className="text-muted-foreground text-sm">Total Acumulado</span>
-            <span className="font-medium text-primary">
-              <Currency value={summary.totalAcumulado} />
-            </span>
-          </div>
-
-          <div className="flex justify-between items-center py-2 border-b border-border/40">
-            <span className="text-muted-foreground text-sm">Total Investido</span>
-            <span className="font-medium">
-              <Currency value={summary.totalInvestido} />
-            </span>
-          </div>
-
-          {summary.totalRetirado != null && summary.totalRetirado > 0 && (
-            <div className="flex justify-between items-center py-2 border-b border-border/40">
-              <span className="text-muted-foreground text-sm">Total Retirado</span>
-              <span className="font-medium text-destructive">
-                -<Currency value={summary.totalRetirado} />
-              </span>
-            </div>
-          )}
-
-          <div className="flex justify-between items-center py-2">
-            <span className="text-muted-foreground text-sm">Lucro Líquido</span>
-            <span className="font-medium text-success">
-              +<Currency value={summary.lucroLiquido} />
-            </span>
-          </div>
-        </div>
-      </Card>
     </div>
   );
 }

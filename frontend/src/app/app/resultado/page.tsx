@@ -169,9 +169,11 @@ export default function ResultadoPage() {
       </div>
 
       {/* Financial Summary, Participants & Comparison */}
-      <div className="grid lg:grid-cols-3 gap-4 animate-fade-in-up w-full min-w-0" style={{ animationDelay: "200ms" }}>
-        <FinancialSummaryCard summary={summary} detalhesMensais={backendData.detalhesMensais} />
-        <ParticipantsCard participantes={participantes} />
+      <div className="space-y-4 animate-fade-in-up w-full min-w-0" style={{ animationDelay: "200ms" }}>
+        <div className="grid lg:grid-cols-2 gap-4">
+          <FinancialSummaryCard summary={summary} detalhesMensais={backendData.detalhesMensais} />
+          <ParticipantsCard participantes={participantes} />
+        </div>
         <ContributionComparisonCard
           saldoAtual={progressoAtual}
           saldoPlanejado={saldoPlanejadoAtual}

@@ -112,15 +112,24 @@ export function DetalheMesDiarioModal({
             <div className="max-h-[42vh] overflow-y-auto">
               <table className="w-full text-sm">
                 <thead className="sticky top-0 bg-secondary/80 text-xs text-muted-foreground backdrop-blur">
-                  <tr><th className="px-4 py-3 text-left font-medium">Dia</th><th className="px-4 py-3 text-right font-medium">Movimento</th><th className="px-4 py-3 text-right font-medium">Rendimento</th><th className="px-4 py-3 text-right font-medium">Saldo</th></tr>
+                  <tr>
+                    <th className="px-4 py-3 text-left font-medium">Dia</th>
+                    <th className="px-4 py-3 text-right font-medium">Aportes</th>
+                    <th className="px-4 py-3 text-right font-medium">Extras</th>
+                    <th className="px-4 py-3 text-right font-medium">Rendimento</th>
+                    <th className="px-4 py-3 text-right font-medium">Saldo</th>
+                  </tr>
                 </thead>
                 <tbody className="divide-y divide-border/40">
                   {diasVisiveis.map((dia) => {
                     const isHoje = isMesAtual && dia.dia === hoje.dia;
-                    const temMovimento = dia.totalAportesDoDia !== 0 || dia.detalhesExtras.length > 0;
+                    const totalExtrasDia = dia.detalhesExtras.reduce((acc, e) => acc + (e.tipo === "retirada" ? -e.valor : e.valor), 0);
+                    const totalAporteRegularDia = dia.totalAportesDoDia - totalExtrasDia;
+                    const temMovimento = totalAporteRegularDia !== 0 || totalExtrasDia !== 0;
                     return <tr key={dia.dia} className={isHoje ? "bg-accent/10" : temMovimento ? "bg-secondary/20" : ""}>
                       <td className="px-4 py-3"><span className="font-semibold">{String(dia.dia).padStart(2, "0")}</span><span className="ml-2 text-xs text-muted-foreground">{dia.diaSemana}</span>{isHoje && <span className="ml-2 rounded bg-accent px-1.5 py-0.5 text-[10px] font-bold text-accent-foreground">HOJE</span>}</td>
-                      <td className={`px-4 py-3 text-right font-medium ${dia.totalAportesDoDia < 0 ? "text-destructive" : "text-accent"}`}>{temMovimento ? formatarComSinal(dia.totalAportesDoDia) : "—"}</td>
+                      <td className={`px-4 py-3 text-right font-medium ${totalAporteRegularDia < 0 ? "text-destructive" : "text-accent"}`}>{totalAporteRegularDia !== 0 ? formatarComSinal(totalAporteRegularDia) : "—"}</td>
+                      <td className={`px-4 py-3 text-right font-medium ${totalExtrasDia < 0 ? "text-destructive" : "text-accent"}`}>{totalExtrasDia !== 0 ? formatarComSinal(totalExtrasDia) : "—"}</td>
                       <td className="px-4 py-3 text-right text-success">{dia.rendimentoDoDia > 0 ? `+${brl(dia.rendimentoDoDia)}` : "—"}</td>
                       <td className="px-4 py-3 text-right font-semibold tabular-nums">{brl(dia.saldoFinal)}</td>
                     </tr>;

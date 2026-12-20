@@ -12,6 +12,7 @@ import {
   XAxis,
   YAxis,
   ReferenceLine,
+  ReferenceDot,
 } from "recharts";
 import { formatCurrency } from "@/utils/formatters";
 
@@ -281,6 +282,38 @@ export const InvestmentChart = React.memo(function InvestmentChart({ data, summa
                 strokeOpacity={0.5}
               />
             )}
+
+            {(() => {
+              const now = new Date();
+              const currentYm = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+              const pontoAtual = data.find((d) => String(d.label).startsWith(currentYm));
+              if (!pontoAtual) return null;
+              return (
+                <>
+                  <ReferenceLine
+                    x={pontoAtual.label}
+                    stroke="hsl(var(--accent))"
+                    strokeDasharray="3 3"
+                    strokeOpacity={0.7}
+                  />
+                  <ReferenceDot
+                    x={pontoAtual.label}
+                    y={pontoAtual.saldo}
+                    r={6}
+                    fill="hsl(var(--accent))"
+                    stroke="hsl(var(--card))"
+                    strokeWidth={2}
+                    label={{
+                      value: "Hoje",
+                      position: "top",
+                      fill: "hsl(var(--accent))",
+                      fontSize: 11,
+                      fontWeight: 600,
+                    }}
+                  />
+                </>
+              );
+            })()}
 
             <Area
               type="monotone"

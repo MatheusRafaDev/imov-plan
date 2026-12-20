@@ -410,6 +410,12 @@ export default function PlanosPage() {
                           </p>
                         </div>
                       </div>
+                      <div className="mt-2 pt-2 border-t border-border/50 flex items-center justify-between">
+                        <p className="text-[10px] font-medium text-muted-foreground">Total projetado (aportado + rendimentos)</p>
+                        <p className="font-display text-sm font-bold text-foreground num">
+                          {sim ? brl(sim.totalInvestido + sim.lucroLiquido) : "-"}
+                        </p>
+                      </div>
                     </div>
                     <div className="p-2.5 rounded-xl bg-secondary/30 border border-border/40">
                       <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">Total retirado</p>
