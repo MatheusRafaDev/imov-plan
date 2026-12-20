@@ -27,11 +27,15 @@ namespace ImovPlan.Domain.Entities
 
         [BsonElement("taxaSelicAnualPadrao")]
         [BsonRepresentation(BsonType.Decimal128)]
-        public decimal TaxaSelicAnualPadrao { get; set; } = 13.75m;
+        // Nullable para aceitar documentos criados antes deste campo existir.
+        // O repositório normaliza valores ausentes para o padrão atual.
+        public decimal? TaxaSelicAnualPadrao { get; set; } = 13.75m;
 
         [BsonElement("taxaTrMensalPoupanca")]
         [BsonRepresentation(BsonType.Decimal128)]
-        public decimal TaxaTrMensalPoupanca { get; set; } = 0m;
+        // Nullable para aceitar documentos criados antes deste campo existir.
+        // O repositório normaliza valores ausentes para o padrão atual.
+        public decimal? TaxaTrMensalPoupanca { get; set; } = 0m;
 
         [BsonElement("percentualCdiPadrao")]
         [BsonRepresentation(BsonType.Decimal128)]

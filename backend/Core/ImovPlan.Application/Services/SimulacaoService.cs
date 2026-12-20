@@ -635,9 +635,10 @@ namespace ImovPlan.Application.Services
         {
             // TODO: substituir o fallback por uma leitura atual da Selic quando o provider
             // estiver disponível; enquanto isso, preserva a aproximação legada baseada no CDI.
-            var selic = parametros.TaxaSelicAnualPadrao > 0 ? parametros.TaxaSelicAnualPadrao : taxaCdiEfetiva;
+            var selicPadrao = parametros.TaxaSelicAnualPadrao.GetValueOrDefault();
+            var selic = selicPadrao > 0 ? selicPadrao : taxaCdiEfetiva;
             if (selic > 8.5m)
-                return 0.005m + Math.Max(0m, parametros.TaxaTrMensalPoupanca);
+                return 0.005m + Math.Max(0m, parametros.TaxaTrMensalPoupanca.GetValueOrDefault());
 
             var anual = (selic / 100m) * 0.70m;
             return (decimal)(Math.Pow((double)(1 + anual), 1.0 / 12.0) - 1);

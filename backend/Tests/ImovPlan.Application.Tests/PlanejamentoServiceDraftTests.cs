@@ -179,6 +179,33 @@ namespace ImovPlan.Application.Tests
         }
 
         [Fact]
+        public async Task GetAtivoAsync_ComCamposFinanceirosLegadosAusentes_DevePreencherEPersistirPadroes()
+        {
+            var options = new DbContextOptionsBuilder<AppDbContext>()
+                .UseInMemoryDatabase(databaseName: Guid.NewGuid().ToString())
+                .Options;
+
+            using var context = new AppDbContext(options);
+            using var cache = new MemoryCache(new MemoryCacheOptions());
+            context.ParametrosFinanceiros.Add(new ParametrosFinanceiros
+            {
+                TaxaSelicAnualPadrao = null,
+                TaxaTrMensalPoupanca = null
+            });
+            await context.SaveChangesAsync();
+
+            var repository = new ParametrosFinanceirosRepository(context, cache);
+            var parametros = await repository.GetAtivoAsync();
+
+            Assert.Equal(13.75m, parametros.TaxaSelicAnualPadrao);
+            Assert.Equal(0m, parametros.TaxaTrMensalPoupanca);
+
+            var persisted = await context.ParametrosFinanceiros.AsNoTracking().SingleAsync();
+            Assert.Equal(13.75m, persisted.TaxaSelicAnualPadrao);
+            Assert.Equal(0m, persisted.TaxaTrMensalPoupanca);
+        }
+
+        [Fact]
         public async Task GetDraftAsync_And_UpdateDraftAsync_WithLegacyAporteExtraNullFields_SucceedsAndMapsDefaults()
         {
             var options = new DbContextOptionsBuilder<AppDbContext>()

@@ -60,6 +60,11 @@ namespace ImovPlan.Infrastructure.Data
             modelBuilder.Entity<ParametrosFinanceiros>().OwnsMany(p => p.FaixasCartorio);
             modelBuilder.Entity<ParametrosFinanceiros>().OwnsMany(p => p.BancosFinanciamento);
             modelBuilder.Entity<ParametrosFinanceiros>().OwnsMany(p => p.Investimentos);
+            // These fields were added after the first configuration document was
+            // already in production. They must remain optional at the storage
+            // level so legacy documents can be read and backfilled.
+            modelBuilder.Entity<ParametrosFinanceiros>().Property(p => p.TaxaSelicAnualPadrao).IsRequired(false);
+            modelBuilder.Entity<ParametrosFinanceiros>().Property(p => p.TaxaTrMensalPoupanca).IsRequired(false);
             modelBuilder.Entity<PontoInteresseCache>().OwnsMany(c => c.Resultados, r =>
             {
                 if (Database.ProviderName == "Microsoft.EntityFrameworkCore.InMemory")

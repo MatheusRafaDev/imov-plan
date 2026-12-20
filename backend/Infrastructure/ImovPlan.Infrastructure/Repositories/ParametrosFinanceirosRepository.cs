@@ -28,11 +28,16 @@ namespace ImovPlan.Infrastructure.Repositories
             }
 
             var parametros = await _context.ParametrosFinanceiros
-                .AsNoTracking()
                 .FirstOrDefaultAsync(p => p.Ativo && p.Codigo == "default");
 
             if (parametros != null)
             {
+                if (PreencherCamposAdicionados(parametros))
+                {
+                    await _context.SaveChangesAsync();
+                }
+
+                _context.Entry(parametros).State = EntityState.Detached;
                 _cache.Set(CacheKey, parametros, TimeSpan.FromMinutes(30));
                 return parametros;
             }
@@ -51,6 +56,7 @@ namespace ImovPlan.Infrastructure.Repositories
             parametros.Codigo = codigo;
             parametros.Ativo = true;
             parametros.AtualizadoEm = DateTime.UtcNow;
+            PreencherCamposAdicionados(parametros);
 
             var existing = await _context.ParametrosFinanceiros
                 .FirstOrDefaultAsync(p => p.Codigo == codigo);
@@ -65,6 +71,8 @@ namespace ImovPlan.Infrastructure.Repositories
 
             existing.Descricao = parametros.Descricao;
             existing.TaxaCdiAnualPadrao = parametros.TaxaCdiAnualPadrao;
+            existing.TaxaSelicAnualPadrao = parametros.TaxaSelicAnualPadrao;
+            existing.TaxaTrMensalPoupanca = parametros.TaxaTrMensalPoupanca;
             existing.PercentualCdiPadrao = parametros.PercentualCdiPadrao;
             existing.PrazoMaxSimulacaoMeses = parametros.PrazoMaxSimulacaoMeses;
             existing.PrazoFinanciamentoPadraoMeses = parametros.PrazoFinanciamentoPadraoMeses;
@@ -91,6 +99,25 @@ namespace ImovPlan.Infrastructure.Repositories
             await _context.SaveChangesAsync();
             _cache.Remove(CacheKey);
             return existing;
+        }
+
+        private static bool PreencherCamposAdicionados(ParametrosFinanceiros parametros)
+        {
+            var alterado = false;
+
+            if (!parametros.TaxaSelicAnualPadrao.HasValue)
+            {
+                parametros.TaxaSelicAnualPadrao = 13.75m;
+                alterado = true;
+            }
+
+            if (!parametros.TaxaTrMensalPoupanca.HasValue)
+            {
+                parametros.TaxaTrMensalPoupanca = 0m;
+                alterado = true;
+            }
+
+            return alterado;
         }
     }
 }
