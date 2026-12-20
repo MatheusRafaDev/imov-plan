@@ -53,6 +53,7 @@ export default function PessoaCard({
   totalGuardadoObjetivo,
   progressoAtual,
   metaIndividual,
+  dataInicio,
   remover,
   atualizarPessoa
 }: {
@@ -61,6 +62,7 @@ export default function PessoaCard({
   totalGuardadoObjetivo: number;
   progressoAtual: number;
   metaIndividual: number;
+  dataInicio?: string | Date;
   taxaCdiAnual?: number;
   remover: (id: string) => void;
   atualizarPessoa: (id: string, patch: Partial<Pessoa>) => void;
@@ -578,7 +580,17 @@ export default function PessoaCard({
               <Coins className="h-3.5 w-3.5 text-accent" />
               <span>Valor Inicial Guardado</span>
             </p>
-            <span className="text-[11px] text-muted-foreground">Pontapé inicial na data de início</span>
+            {(() => {
+              if (!dataInicio) return null;
+              const iso = typeof dataInicio === "string" ? dataInicio : dataInicio.toISOString();
+              const match = iso.match(/^(\d{4})-(\d{2})/);
+              if (!match) return null;
+              return (
+                <span className="text-[11px] font-medium text-muted-foreground">
+                  {match[2]}/{match[1]}
+                </span>
+              );
+            })()}
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-start">

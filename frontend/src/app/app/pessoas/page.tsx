@@ -336,6 +336,7 @@ export default function PessoasPage() {
               progressoAtual={progressoAtualPorPessoa[p.id] ?? Number(p.valorAtual ?? p.valorInicial ?? 0)}
               metaIndividual={Number(p.meta_individual || 0)}
               taxaCdiAnual={taxaCdiAnual}
+              dataInicio={objetivo?.dataInicio}
               remover={confirmarRemocao} 
               atualizarPessoa={atualizarPessoa} 
             />
