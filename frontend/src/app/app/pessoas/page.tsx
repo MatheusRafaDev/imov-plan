@@ -39,14 +39,6 @@ export default function PessoasPage() {
   const { pessoas, setPessoas, saveDraft, salvarPlano, objetivo, setObjetivo, cenario, planoId, calcularBackend, calculating, isDraftLoading, progressoAtual, progressoAtualPorPessoa } = usePlanLogic();
   
   const totalObjetivo = Number(objetivo?.valorJaGuardado ?? 0);
-  const metaDoPlano = Number(objetivo?.valorImovel || 0) * (
-    Number(objetivo?.percentualEntrada || 0) + Number(objetivo?.percentualCustosExtras || 0)
-  ) / 100;
-  const totalAportesMensais = pessoas.reduce((total, pessoa) => total + Number(pessoa.aporte_mensal || 0), 0);
-  const totalSaldosAtuais = pessoas.reduce(
-    (total, pessoa) => total + Number(pessoa.valorAtual ?? pessoa.valorInicial ?? 0),
-    0
-  );
   
   const isLoading = isDraftLoading;
 
@@ -333,13 +325,7 @@ export default function PessoasPage() {
               index={index}
               totalGuardadoObjetivo={progressoAtual > 0 ? progressoAtual : totalObjetivo}
               progressoAtual={progressoAtualPorPessoa[p.id] ?? Number(p.valorAtual ?? p.valorInicial ?? 0)}
-              metaIndividual={metaDoPlano * (
-                totalAportesMensais > 0
-                  ? Number(p.aporte_mensal || 0) / totalAportesMensais
-                  : totalSaldosAtuais > 0
-                    ? Number(p.valorAtual ?? p.valorInicial ?? 0) / totalSaldosAtuais
-                    : 1 / Math.max(1, pessoas.length)
-              )}
+              metaIndividual={Number(p.meta_individual || 0)}
               taxaCdiAnual={taxaCdiAnual}
               remover={confirmarRemocao} 
               atualizarPessoa={atualizarPessoa} 

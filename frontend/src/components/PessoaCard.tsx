@@ -87,6 +87,7 @@ export default function PessoaCard({
         usar_gastos_detalhados: snap.usar_gastos_detalhados,
         gastos_detalhados: (snap.gastos_detalhados || []).map((g) => ({ ...g })),
         aporte_mensal: snap.aporte_mensal,
+        meta_individual: snap.meta_individual,
         diaAporte: snap.diaAporte,
         valorInicial: snap.valorInicial,
         valorAtual: snap.valorAtual,
@@ -517,6 +518,20 @@ export default function PessoaCard({
               min={0}
               value={aporteAtual}
               onChange={v => atualizarPessoa(p.id, { aporte_mensal: v === "" ? 0 : v })}
+              placeholder="R$ 0,00"
+            />
+          </div>
+
+          <div className="space-y-1.5 pt-2.5 border-t border-border/30">
+            <Label className="text-xs font-semibold text-foreground flex items-center gap-1.5">
+              <Target className="h-3.5 w-3.5 text-accent" />
+              <span>Meta Individual até o Fim</span>
+            </Label>
+            <MoneyInput
+              variant="money"
+              min={0}
+              value={Number(p.meta_individual || 0)}
+              onChange={v => atualizarPessoa(p.id, { meta_individual: v === "" ? 0 : v })}
               placeholder="R$ 0,00"
             />
           </div>
