@@ -42,6 +42,10 @@ namespace ImovPlan.Domain.Entities
         [BsonRepresentation(BsonType.Decimal128)]
         public decimal AporteMensal { get; set; }
 
+        [BsonElement("metaIndividual")]
+        [BsonRepresentation(BsonType.Decimal128)]
+        public decimal MetaIndividual { get; set; }
+
         [BsonElement("diaAporte")]
         public int? DiaAporte { get; set; } = 5;
 

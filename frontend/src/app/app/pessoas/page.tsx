@@ -26,7 +26,7 @@ const generateObjectId = () => {
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { brl } from "@/lib/finance";
-import { Plus, Trash2, ArrowRight, X, TrendingUp, AlertTriangle, ChevronDown, Users, Coins, Sparkles, CalendarDays } from "lucide-react";
+import { Plus, Trash2, ArrowRight, X, TrendingUp, AlertTriangle, ChevronDown, Users, Coins, Sparkles, CalendarDays, Target } from "lucide-react";
 import { PessoasPageSkeleton } from "@/components/Skeleton";
 
 const calcularGastos = (p: { usar_gastos_detalhados?: boolean; gastos_detalhados?: GastoDetalhado[]; gastos_mensais?: number | "" }) => {
@@ -117,6 +117,7 @@ export default function PessoasPage() {
     valorInicial: 0 as number | "",
     tipoInvestimento: "",
     aporte_mensal: 0 as number | "",
+    meta_individual: 0 as number | "",
     diaAporte: 5 as number | "",
   });
   const [novoGastoForm, setNovoGastoForm] = useState({ nome: "", valor: 0 as number | "" });
@@ -186,6 +187,7 @@ export default function PessoasPage() {
     valorInicial: 0 as number | "",
     tipoInvestimento: "",
     aporte_mensal: 0 as number | "",
+    meta_individual: 0 as number | "",
     diaAporte: 5,
   });
 
@@ -211,6 +213,7 @@ export default function PessoasPage() {
       aporte_mensal: form.aporte_mensal !== "" && form.aporte_mensal !== undefined
         ? Number(form.aporte_mensal)
         : Math.round(sobra),
+      meta_individual: Number(form.meta_individual) || 0,
       diaAporte: Number(form.diaAporte) || 5,
       valorInicial: formValorInicial,
       tipoInvestimento: form.tipoInvestimento || undefined,
@@ -493,6 +496,20 @@ export default function PessoasPage() {
                       value={form.aporte_mensal}
                       onChange={(v) => setForm({ ...form, aporte_mensal: v })}
                       placeholder="Deixe em branco para usar a sobra"
+                    />
+                  </div>
+
+                  <div className="space-y-1.5 pt-2.5 border-t border-border/30">
+                    <Label className="text-xs font-semibold text-foreground flex items-center gap-1.5">
+                      <Target className="h-3.5 w-3.5 text-accent" />
+                      <span>Meta Individual até o Fim</span>
+                    </Label>
+                    <MoneyInput
+                      variant="money"
+                      min={0}
+                      value={form.meta_individual}
+                      onChange={(v) => setForm({ ...form, meta_individual: v })}
+                      placeholder="0,00"
                     />
                   </div>
 

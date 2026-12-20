@@ -104,6 +104,17 @@ namespace ImovPlan.API.Controllers
             return Ok(planos);
         }
 
+        [HttpGet("exportar-dados")]
+        public async Task<IActionResult> ExportarDadosUsuario()
+        {
+            var usuarioId = User.GetUsuarioId();
+            if (string.IsNullOrEmpty(usuarioId))
+                return Unauthorized(new { message = "Não autorizado." });
+
+            var dados = await _planoService.ExportarDadosUsuarioAsync(usuarioId);
+            return Ok(dados);
+        }
+
         [HttpPost("user/{usuarioId}/novo")]
         public async Task<IActionResult> CriarNovoPlano(string usuarioId)
         {

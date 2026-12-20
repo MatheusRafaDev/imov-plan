@@ -444,6 +444,24 @@ describe("usePlanLogic - progressoAtual, salvamento e integração", () => {
     expect(formatarDataCheckpoint("")).toBeNull();
   });
 
+  it("não salva pessoas vazias enquanto o rascunho ainda está carregando", async () => {
+    vi.useFakeTimers();
+    vi.mocked(api.get).mockImplementation(() => new Promise(() => {}) as any);
+
+    usePlanStore.getState().setPlanoId("plan-loading");
+    const { result } = renderHook(() => usePlanLogic(), { wrapper });
+
+    act(() => {
+      result.current.saveDraft({ pessoas: [] });
+    });
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1000);
+    });
+
+    expect(api.put).not.toHaveBeenCalled();
+  });
+
   it("usePlanDraft hidrata novamente a store Zustand ao alternar Plano A -> Plano B -> Plano A via cache do React Query", async () => {
     const draftA = {
       id: "plan-A",

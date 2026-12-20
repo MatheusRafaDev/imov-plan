@@ -16,6 +16,8 @@ namespace ImovPlan.Application.Services.Interfaces
         /// <summary>Lista todos os planos do usuário (resumo), do mais recente para o mais antigo.</summary>
         Task<List<PlanoResumoDto>> GetTodosResumosByUsuarioIdAsync(string usuarioId);
 
+        Task<ExportacaoUsuarioDto> ExportarDadosUsuarioAsync(string usuarioId);
+
         /// <summary>Sempre cria um novo plano (draft) para o usuário, sem reaproveitar um existente.</summary>
         Task<PlanoDraftDto> CreateNewDraftForUserAsync(string usuarioId);
 

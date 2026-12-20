@@ -84,6 +84,38 @@ namespace ImovPlan.Application.Services
             }).ToList();
         }
 
+        public async Task<ExportacaoUsuarioDto> ExportarDadosUsuarioAsync(string usuarioId)
+        {
+            var planejamentos = await _planejamentoRepo.GetAllByUsuarioIdAsync(usuarioId);
+            var exportacao = new ExportacaoUsuarioDto
+            {
+                UsuarioId = usuarioId,
+                ExportadoEm = DateTime.UtcNow,
+            };
+
+            foreach (var planejamento in planejamentos)
+            {
+                var simulacoes = (await _historicoSimulacaoRepo.GetAllByPlanejamentoIdAsync(planejamento.Id)).ToList();
+                var evolucaoMensal = new List<EvolucaoMensalSimulacao>();
+
+                foreach (var simulacao in simulacoes)
+                {
+                    evolucaoMensal.AddRange(await _historicoSimulacaoRepo.GetEvolucaoBySimulacaoIdAsync(simulacao.Id));
+                }
+
+                exportacao.Planos.Add(new ExportacaoPlanoDto
+                {
+                    Planejamento = planejamento,
+                    Rascunho = await BuildDraftDtoAsync(planejamento),
+                    HistoricoAportes = (await _historicoAporteRepo.GetByPlanejamentoIdAsync(planejamento.Id)).ToList(),
+                    Simulacoes = simulacoes,
+                    EvolucaoMensal = evolucaoMensal,
+                });
+            }
+
+            return exportacao;
+        }
+
         public async Task<PlanoDraftDto> CreateNewDraftForUserAsync(string usuarioId)
         {
             // Ao contrário de GetOrCreateDraftForUserAsync, aqui SEMPRE criamos um plano novo —
@@ -302,6 +334,7 @@ namespace ImovPlan.Application.Services
                             participante.UsarGastosDetalhados = pDto.Usar_gastos_detalhados;
                             participante.SobraMensal = pDto.Renda_mensal + pDto.Renda_complementar - pDto.Gastos_mensais;
                             participante.AporteMensal = pDto.Aporte_mensal;
+                            participante.MetaIndividual = pDto.Meta_individual;
                             participante.DiaAporte = pDto.DiaAporte ?? 5;
                             participante.ValorAtual = pDto.ValorAtual;
                             participante.DataValorAtual = ParseCheckpointDate(pDto.DataValorAtual);
@@ -351,6 +384,7 @@ namespace ImovPlan.Application.Services
                                 UsarGastosDetalhados = pDto.Usar_gastos_detalhados,
                                 SobraMensal = pDto.Renda_mensal + pDto.Renda_complementar - pDto.Gastos_mensais,
                                 AporteMensal = pDto.Aporte_mensal,
+                                MetaIndividual = pDto.Meta_individual,
                                 DiaAporte = pDto.DiaAporte ?? 5,
                                 ValorAtual = pDto.ValorAtual,
                                 DataValorAtual = ParseCheckpointDate(pDto.DataValorAtual),
@@ -672,6 +706,7 @@ namespace ImovPlan.Application.Services
                         Categoria = g2.Categoria ?? string.Empty,
                     }).ToList(),
                     Aporte_mensal = p.AporteMensal,
+                    Meta_individual = p.MetaIndividual,
                     DiaAporte = p.DiaAporte ?? 5,
                     ValorInicial = valorInicial,
                     TipoInvestimento = tipoInvParticipante,

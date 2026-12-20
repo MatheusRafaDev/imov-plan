@@ -19,6 +19,69 @@ namespace ImovPlan.Application.Tests
     public class PlanejamentoServiceDraftTests
     {
         [Fact]
+        public async Task ExportarDadosUsuarioAsync_DeveIncluirRascunhoESimulacoesDoUsuario()
+        {
+            var options = new DbContextOptionsBuilder<AppDbContext>()
+                .UseInMemoryDatabase(databaseName: Guid.NewGuid().ToString())
+                .Options;
+
+            using var context = new AppDbContext(options);
+            var planRepo = new PlanejamentoRepository(context);
+            var partRepo = new ParticipanteRepository(context);
+            var extraRepo = new AporteExtraRepository(context);
+            var histRepo = new HistoricoAporteRepository(context);
+            var gastoRepo = new GastoDetalhadoRepository(context);
+            var paramRepo = new Mock<IParametrosFinanceirosRepository>();
+            paramRepo.Setup(r => r.GetAtivoAsync()).ReturnsAsync((ParametrosFinanceiros)null!);
+            var simRepo = new HistoricoSimulacaoRepository(context);
+            var userId = ObjectId.GenerateNewId().ToString();
+            var planId = ObjectId.GenerateNewId().ToString();
+
+            context.Planejamentos.Add(new Planejamento
+            {
+                Id = planId,
+                UsuarioId = userId,
+                NomePlano = "Plano completo",
+                ValorImovel = 500000m,
+            });
+            context.Participantes.Add(new Participante
+            {
+                Id = ObjectId.GenerateNewId().ToString(),
+                PlanejamentoId = planId,
+                Nome = "Matheus",
+                AporteMensal = 1200m,
+                MetaIndividual = 45000m,
+            });
+            context.HistoricosSimulacao.Add(new HistoricoSimulacao
+            {
+                Id = ObjectId.GenerateNewId().ToString(),
+                PlanejamentoId = planId,
+                TotalAcumulado = 50000m,
+            });
+            context.HistoricosAportes.Add(new HistoricoAporte
+            {
+                PlanejamentoId = planId,
+                Mes = 3,
+                ValorEditado = 1500m,
+            });
+            await context.SaveChangesAsync();
+
+            var service = new PlanejamentoService(
+                planRepo, partRepo, extraRepo, histRepo, gastoRepo, paramRepo.Object, simRepo,
+                NullLogger<PlanejamentoService>.Instance);
+
+            var exportacao = await service.ExportarDadosUsuarioAsync(userId);
+
+            Assert.Equal(userId, exportacao.UsuarioId);
+            var plano = Assert.Single(exportacao.Planos);
+            Assert.Equal("Plano completo", plano.Planejamento.NomePlano);
+            Assert.Equal("Matheus", Assert.Single(plano.Rascunho!.Pessoas!).Nome);
+            Assert.Equal(45000m, Assert.Single(plano.Rascunho.Pessoas!).Meta_individual);
+            Assert.Equal(1500m, Assert.Single(plano.HistoricoAportes).ValorEditado);
+            Assert.Equal(50000m, Assert.Single(plano.Simulacoes).TotalAcumulado);
+        }
+
+        [Fact]
         public async Task UpdateDraftAsync_SemParametros_DeveUsarFallbacksAlinhados()
         {
             var options = new DbContextOptionsBuilder<AppDbContext>()
@@ -311,7 +374,7 @@ namespace ImovPlan.Application.Tests
             {
                 Pessoas = new List<PessoaDraftDto>
                 {
-                    new() { Id = "p1", Nome = "Ana", Renda_mensal = 5000m, Aporte_mensal = 1000m }
+                    new() { Id = "p1", Nome = "Ana", Renda_mensal = 5000m, Aporte_mensal = 1000m, Meta_individual = 45000m }
                 },
                 AportesExtras = new List<AporteExtraDraftDto>
                 {
@@ -331,6 +394,7 @@ namespace ImovPlan.Application.Tests
             var realPersonId = Assert.Single(loaded1!.Pessoas!).Id;
             Assert.False(string.IsNullOrEmpty(realPersonId));
             Assert.NotEqual("p1", realPersonId);
+            Assert.Equal(45000m, Assert.Single(loaded1.Pessoas!).Meta_individual);
             Assert.NotNull(loaded1.AportesExtras);
             Assert.Equal(realPersonId, Assert.Single(loaded1.AportesExtras!).PessoaId);
             Assert.Equal(1500m, loaded1.AportesRegularesEditados![1]);

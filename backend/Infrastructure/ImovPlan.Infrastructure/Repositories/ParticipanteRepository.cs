@@ -92,6 +92,7 @@ namespace ImovPlan.Infrastructure.Repositories
                 existing.UsarGastosDetalhados = participante.UsarGastosDetalhados;
                 existing.SobraMensal = participante.SobraMensal;
                 existing.AporteMensal = participante.AporteMensal;
+                existing.MetaIndividual = participante.MetaIndividual;
                 existing.DiaAporte = participante.DiaAporte;
                 existing.ValorAtual = participante.ValorAtual;
                 existing.DataValorAtual = participante.DataValorAtual;

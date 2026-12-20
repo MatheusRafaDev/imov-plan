@@ -107,6 +107,11 @@ export function usePlanLogic() {
     if (scheduledPlanoId !== undefined && usePlanStore.getState().planoId !== scheduledPlanoId) {
       return;
     }
+    // Nunca persistir uma store vazia enquanto o rascunho está carregando.
+    // O backend trata pessoas: [] como remoção de todos os participantes.
+    if (isDraftLoading) {
+      return;
+    }
     saveDraftCore();
   }, 1000);
 
