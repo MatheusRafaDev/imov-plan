@@ -20,7 +20,8 @@ import { ExportPlanDropdown } from "@/components/ExportPlanDropdown";
 import { 
   extractSimulacaoSummary, 
   extractParticipantesSummary, 
-  extractChartData 
+  extractChartData,
+  extractSaldoAtual,
 } from "@/utils/simulacaoSelectors";
 
 // Lazy load heavy components
@@ -48,6 +49,11 @@ export default function ResultadoPage() {
     saldoPlanejadoAtualPorPessoa,
     pessoas,
   } = usePlanLogic();
+
+  const saldoAtualExibido = useMemo(() => {
+    const fromBackend = backendData ? extractSaldoAtual(backendData) : 0;
+    return fromBackend > 0 ? fromBackend : progressoAtual;
+  }, [backendData, progressoAtual]);
 
   const router = useRouter();
   const pathname = usePathname();
@@ -160,12 +166,12 @@ export default function ResultadoPage() {
 
       {/* Summary Cards */}
       <div className="animate-fade-in-up w-full min-w-0" style={{ animationDelay: "100ms" }}>
-        <SummaryCards summary={summary} progressoAtual={progressoAtual} />
+        <SummaryCards summary={summary} progressoAtual={saldoAtualExibido} />
       </div>
 
       {/* Investment Chart */}
       <div className="animate-fade-in-up w-full min-w-0" style={{ animationDelay: "150ms" }}>
-        <InvestmentChart data={chartData} summary={summary} />
+        <InvestmentChart data={chartData} summary={summary} detalhesMensais={backendData.detalhesMensais} />
       </div>
 
       {/* Financial Summary, Participants & Comparison */}
@@ -175,7 +181,7 @@ export default function ResultadoPage() {
           <ParticipantsCard participantes={participantes} />
         </div>
         <ContributionComparisonCard
-          saldoAtual={progressoAtual}
+          saldoAtual={saldoAtualExibido}
           saldoPlanejado={saldoPlanejadoAtual}
           participantes={comparativoPorPessoa}
           mesComMaiorFalha={mesComMaiorFalha ? {

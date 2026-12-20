@@ -100,17 +100,6 @@ export function ContributionComparisonCard({ saldoAtual, saldoPlanejado, partici
             </div>
           </div>
         )}
-
-        <div className="mt-5 rounded-xl bg-secondary/35 p-4">
-          <div className="mb-2 flex items-center justify-between gap-3 text-xs"><span className="font-medium text-muted-foreground">Do planejado para hoje</span><span className="font-semibold text-foreground">{percentualExibido}%</span></div>
-          <div className="h-2 overflow-hidden rounded-full bg-border/70" role="progressbar" aria-label="Percentual do planejamento atingido" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percentualExibido}>
-            <div className={`h-full rounded-full transition-all ${acima ? "bg-success" : abaixo ? "bg-destructive" : "bg-accent"}`} style={{ width: `${percentualPlanejado}%` }} />
-          </div>
-          <div className={`mt-3 flex items-center gap-2 text-sm font-medium ${cor}`}>
-            <Icon className="h-4 w-4 shrink-0" />
-            <span>{acima ? `Você está ${formatCurrency(Math.abs(diferenca))} acima do planejamento.` : abaixo ? `Faltam ${formatCurrency(Math.abs(diferenca))} para alcançar o planejado hoje.` : "Você está exatamente no planejamento."}</span>
-          </div>
-        </div>
       </div>
     </Card>
   );
@@ -123,7 +112,6 @@ function formatCurrency(value: number) {
 function formatMonth(data: string) {
   const match = String(data).match(/^(\d{4})-(\d{2})/);
   if (!match) return "mês não informado";
-  return new Intl.DateTimeFormat("pt-BR", { month: "short", year: "2-digit", timeZone: "UTC" })
-    .format(new Date(`${match[1]}-${match[2]}-01T12:00:00Z`))
-    .replace(".", "");
+  return new Intl.DateTimeFormat("pt-BR", { month: "long", year: "numeric", timeZone: "UTC" })
+    .format(new Date(`${match[1]}-${match[2]}-01T12:00:00Z`));
 }

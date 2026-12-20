@@ -1,7 +1,7 @@
 "use client";
 
 import React from "react";
-import { ChartDataPoint, SimulacaoSummary } from "@/types/simulacao";
+import { BackendDetalheMensal, ChartDataPoint, SimulacaoSummary } from "@/types/simulacao";
 import { Card } from "@/components/ui/card";
 import {
   Area,
@@ -19,6 +19,7 @@ import { formatCurrency } from "@/utils/formatters";
 interface InvestmentChartProps {
   data: ChartDataPoint[];
   summary: SimulacaoSummary | null;
+  detalhesMensais?: BackendDetalheMensal[];
 }
 
 function formatDateLabel(isoDate: string): string {
@@ -49,15 +50,17 @@ interface TooltipPayloadItem {
   name: string;
   value: number;
   dataKey: string;
+  payload?: ChartDataPoint;
 }
 
 interface CustomTooltipProps {
   active?: boolean;
   payload?: TooltipPayloadItem[];
   label?: string;
+  detalhesMensais?: BackendDetalheMensal[];
 }
 
-function CustomTooltip({ active, payload, label }: CustomTooltipProps) {
+function CustomTooltip({ active, payload, label, detalhesMensais = [] }: CustomTooltipProps) {
   if (!active || !payload || payload.length === 0) return null;
 
   const dateLabel = label ? formatDateLabel(label) : "";
@@ -65,6 +68,10 @@ function CustomTooltip({ active, payload, label }: CustomTooltipProps) {
   const saldoItem = payload.find((p) => p.dataKey === "saldo");
   const lucro =
     investidoItem && saldoItem ? saldoItem.value - investidoItem.value : null;
+  const mesAtual = payload[0]?.payload?.mes;
+  const participantesMes = mesAtual != null
+    ? detalhesMensais.find((d) => d.mes === mesAtual)?.participantes ?? []
+    : [];
 
   return (
     <div
@@ -141,12 +148,36 @@ function CustomTooltip({ active, payload, label }: CustomTooltipProps) {
             </span>
           </div>
         )}
+        {participantesMes.length > 0 && (
+          <div
+            style={{
+              marginTop: 4,
+              paddingTop: 8,
+              borderTop: "1px solid hsl(var(--border))",
+              display: "flex",
+              flexDirection: "column",
+              gap: 5,
+            }}
+          >
+            <span style={{ color: "hsl(var(--muted-foreground))", fontSize: 11, fontWeight: 600, textTransform: "uppercase", letterSpacing: "0.04em" }}>
+              Por participante
+            </span>
+            {participantesMes.map((part) => (
+              <div key={part.participanteId} style={{ display: "flex", justifyContent: "space-between", gap: 20, alignItems: "center" }}>
+                <span style={{ color: "hsl(var(--muted-foreground))", fontSize: 12 }}>{part.nome || "Participante"}</span>
+                <span style={{ color: "hsl(var(--foreground))", fontSize: 12, fontWeight: 600 }}>
+                  {formatCurrency(part.saldo)}
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
     </div>
   );
 }
 
-export const InvestmentChart = React.memo(function InvestmentChart({ data, summary }: InvestmentChartProps) {
+export const InvestmentChart = React.memo(function InvestmentChart({ data, summary, detalhesMensais = [] }: InvestmentChartProps) {
   const containerRef = React.useRef<HTMLDivElement>(null);
   const [initialDimensions, setInitialDimensions] = React.useState<{ width: number; height: number } | null>(null);
 
@@ -256,7 +287,7 @@ export const InvestmentChart = React.memo(function InvestmentChart({ data, summa
             />
 
             <Tooltip
-              content={<CustomTooltip />}
+              content={<CustomTooltip detalhesMensais={detalhesMensais} />}
               cursor={{ stroke: "hsl(var(--border))", strokeWidth: 1.5 }}
             />
 

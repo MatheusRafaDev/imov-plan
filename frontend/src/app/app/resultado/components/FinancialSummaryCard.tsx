@@ -16,6 +16,15 @@ export function FinancialSummaryCard({ summary, detalhesMensais = [] }: Financia
 
   const totalAportesRegulares = detalhesMensais.reduce((total, mes) => total + Number(mes.aporteMensal || 0), 0);
   const totalExtras = detalhesMensais.reduce((total, mes) => total + Number(mes.aportesExtras || 0), 0);
+  const totalRetiradoFinal = detalhesMensais.length > 0
+    ? detalhesMensais.reduce((total, mes) => total + Number(mes.retiradas || 0), 0)
+    : Number(summary.totalRetirado || 0);
+  const rendimentoAcumuladoFinal = detalhesMensais.length > 0
+    ? detalhesMensais.reduce((total, mes) => total + Number(mes.rendimentoLiquido || 0), 0)
+    : summary.lucroLiquido;
+  const totalAcumuladoFinal = detalhesMensais.length > 0
+    ? Number(detalhesMensais[detalhesMensais.length - 1].totalAcumulado ?? summary.totalAcumulado)
+    : summary.totalAcumulado;
 
   return (
     <Card className="p-6 border-border/50 rounded-xl">
@@ -45,15 +54,15 @@ export function FinancialSummaryCard({ summary, detalhesMensais = [] }: Financia
         <div className="flex flex-wrap justify-between items-center gap-2 py-4 border-b border-border/40">
           <span className="text-muted-foreground">Rendimento Acumulado</span>
           <span className="font-medium text-success bg-success/10 border border-success/20 px-2.5 py-1 rounded-md text-sm">
-            +<Currency value={summary.lucroLiquido} />
+            +<Currency value={rendimentoAcumuladoFinal} />
           </span>
         </div>
 
-        {summary.totalRetirado != null && summary.totalRetirado > 0 ? (
+        {totalRetiradoFinal > 0 ? (
           <div className="flex flex-wrap justify-between items-center gap-2 py-4 border-b border-border/40">
             <span className="text-muted-foreground">Total Retirado</span>
             <span className="font-medium text-destructive bg-destructive/10 border border-destructive/20 px-2.5 py-1 rounded-md text-sm">
-              -<Currency value={summary.totalRetirado} />
+              -<Currency value={totalRetiradoFinal} />
             </span>
           </div>
         ) : null}
@@ -61,7 +70,7 @@ export function FinancialSummaryCard({ summary, detalhesMensais = [] }: Financia
         <div className="flex flex-wrap justify-between items-center gap-2 pt-5">
           <span className="text-muted-foreground font-medium">Total acumulado</span>
           <span className="text-xl md:text-2xl font-display font-medium text-primary">
-            <Currency value={summary.totalAcumulado} />
+            <Currency value={totalAcumuladoFinal} />
           </span>
         </div>
       </div>
