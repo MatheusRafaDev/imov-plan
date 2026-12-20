@@ -1,10 +1,10 @@
 "use client";
 
-import { type ReactNode, type RefObject, useEffect, useId, useRef } from "react";
+import { type ReactNode, type RefObject, useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { lockModalScroll, unlockModalScroll } from "@/hooks/useModalAccessibility";
+import { createModalId, getModalLayer, getModalStackVersion, isTopModal, lockModalScroll, registerModalId, subscribeToModalStack, unregisterModal, unlockModalScroll } from "@/hooks/useModalAccessibility";
 
 type ModalSize = "sm" | "md" | "lg";
 type ModalTone = "default" | "danger" | "success";
@@ -47,12 +47,15 @@ export function Modal({
   const dialogRef = useRef<HTMLDivElement>(null);
   const openerRef = useRef<HTMLElement | null>(null);
   const backdropMouseDown = useRef(false);
+  const [modalId] = useState(createModalId);
+  const stackVersion = useSyncExternalStore(subscribeToModalStack, getModalStackVersion, () => 0);
   const titleId = useId();
   const descriptionId = useId();
 
   useEffect(() => {
     if (!open) return;
     openerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const registration = registerModalId(modalId);
     lockModalScroll();
     const timer = window.setTimeout(() => {
       const focusable = Array.from(dialogRef.current?.querySelectorAll<HTMLElement>(focusableSelector) ?? []);
@@ -64,13 +67,15 @@ export function Modal({
     return () => {
       window.clearTimeout(timer);
       unlockModalScroll();
+      unregisterModal(registration.modalId);
       openerRef.current?.focus();
     };
-  }, [open, initialFocusRef]);
+  }, [open, initialFocusRef, modalId]);
 
   useEffect(() => {
     if (!open) return;
     const onKeyDown = (event: KeyboardEvent) => {
+      if (!isTopModal(modalId)) return;
       if (event.key === "Escape" && dismissible) {
         event.preventDefault();
         onClose();
@@ -93,16 +98,20 @@ export function Modal({
     };
     document.addEventListener("keydown", onKeyDown);
     return () => document.removeEventListener("keydown", onKeyDown);
-  }, [dismissible, onClose, open]);
+  }, [dismissible, modalId, onClose, open]);
 
   if (!open || typeof document === "undefined") return null;
 
+  void stackVersion;
+  const layer = getModalLayer(modalId);
+
   return createPortal(
     <div
-      className="fixed inset-0 z-[var(--z-modal)] flex items-end bg-foreground/40 p-0 animate-modal-backdrop sm:items-center sm:justify-center sm:p-4"
+      className="fixed inset-0 flex items-end bg-black/50 p-0 animate-modal-backdrop sm:items-center sm:justify-center sm:p-4"
+      style={{ zIndex: layer === 0 ? "var(--z-modal)" : `calc(var(--z-modal-nested) + ${layer - 1})` }}
       onMouseDown={(event) => { backdropMouseDown.current = event.target === event.currentTarget; }}
       onMouseUp={(event) => {
-        if (dismissible && backdropMouseDown.current && event.target === event.currentTarget) onClose();
+        if (dismissible && isTopModal(modalId) && backdropMouseDown.current && event.target === event.currentTarget) onClose();
         backdropMouseDown.current = false;
       }}
     >
@@ -119,7 +128,6 @@ export function Modal({
         )}
         onMouseDown={(event) => event.stopPropagation()}
       >
-        <div className="mx-auto mt-2 h-1 w-10 shrink-0 rounded-full bg-muted-foreground/30 sm:hidden" aria-hidden="true" />
         <div className={cn("h-1 w-full shrink-0", toneClasses[tone])} aria-hidden="true" />
         <header className="flex shrink-0 items-start gap-3 border-b border-border px-5 py-4 sm:px-6">
           <div className="min-w-0 flex-1">

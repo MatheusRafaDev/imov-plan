@@ -18,7 +18,7 @@ interface ConfirmDialogProps {
   requireText?: string;
 }
 
-export function ConfirmDialog({ open, onClose, title, description, consequence, confirmLabel, cancelLabel = "Cancelar", tone = "default", loading = false, onConfirm, requireText }: ConfirmDialogProps) {
+function ConfirmDialogContent({ open, onClose, title, description, consequence, confirmLabel, cancelLabel = "Cancelar", tone = "default", loading = false, onConfirm, requireText }: ConfirmDialogProps) {
   const [typedText, setTypedText] = useState("");
   const cancelRef = useRef<HTMLButtonElement>(null);
   const destructive = tone === "danger";
@@ -35,4 +35,8 @@ export function ConfirmDialog({ open, onClose, title, description, consequence, 
       {requireText && <label className="block text-sm font-medium text-foreground">Para confirmar, digite <strong>{requireText}</strong><input value={typedText} onChange={(event) => setTypedText(event.target.value)} className="mt-2 h-11 w-full rounded-md border border-input bg-background px-3 text-foreground outline-none focus:ring-2 focus:ring-ring" autoComplete="off" /></label>}
     </div>
   </Modal>;
+}
+
+export function ConfirmDialog(props: ConfirmDialogProps) {
+  return <ConfirmDialogContent key={props.open ? "open" : "closed"} {...props} />;
 }
