@@ -396,6 +396,40 @@ describe('finance.ts unit tests', () => {
     expect(dia16.saldoFinal).toBeLessThan(dia31.saldoFinal);
   });
 
+  test('calcularEvolucaoDiariaDoMes expoe aporteRegularPorPessoa, extrasPorPessoa e rendimentoPorPessoa consistentes com o total', () => {
+    const res = calcularEvolucaoDiariaDoMes({
+      dataReferencia: '2026-12-01',
+      saldoInicialMes: 41000,
+      saldosIniciaisPorPessoa: { p1: 25000, p2: 16000 },
+      aporteRegular: 2200,
+      taxaCdiAnual: 10.5,
+      tipoInvestimento: 'poupanca',
+      aportesParticipantes: [
+        { pessoaId: 'p1', pessoaNome: 'Matheus Rafael', valor: 2000, diaAporte: 5 },
+        { pessoaId: 'p2', pessoaNome: 'Rayane', valor: 200, diaAporte: 5 },
+      ],
+      aportesExtras: [
+        { data: '2026-12-18', valor: 1800, origem: '13º Salário', pessoaId: 'p1', tipo: 'aporte' },
+        { data: '2026-12-20', valor: 410, origem: 'Rateado', tipo: 'retirada' },
+      ],
+    });
+
+    const dia5 = res.dias.find(d => d.dia === 5)!;
+    expect(dia5.aporteRegularPorPessoa).toEqual({ p1: 2000, p2: 200 });
+
+    const dia18 = res.dias.find(d => d.dia === 18)!;
+    expect(dia18.extrasPorPessoa!['p1']).toBeCloseTo(1800, 6);
+    expect(dia18.extrasPorPessoa!['p2']).toBeCloseTo(0, 6);
+
+    const dia20 = res.dias.find(d => d.dia === 20)!;
+    expect(dia20.extrasPorPessoa!['p1'] + dia20.extrasPorPessoa!['p2']).toBeCloseTo(-410, 6);
+
+    for (const dia of res.dias) {
+      const somaRend = (dia.rendimentoPorPessoa?.['p1'] ?? 0) + (dia.rendimentoPorPessoa?.['p2'] ?? 0);
+      expect(somaRend).toBeCloseTo(dia.rendimentoDoDia, 6);
+    }
+  });
+
   test('calcularEvolucaoDiariaDoMes nao contabiliza aportes de outros meses ou anos com mesmo dia', () => {
     // Teste crítico: aportes no dia 15 em Jan/2025, Fev/2025 e Jan/2026
     const aportesExtras = [

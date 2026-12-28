@@ -361,6 +361,9 @@ export type EvolucaoDiaItem = {
   isDiaAporteRegular: boolean;
   saldoPorPessoa?: Record<string, number>;
   aportePorPessoa?: Record<string, number>;
+  aporteRegularPorPessoa?: Record<string, number>;
+  extrasPorPessoa?: Record<string, number>;
+  rendimentoPorPessoa?: Record<string, number>;
 };
 
 export type EvolucaoMesResultado = {
@@ -477,16 +480,21 @@ export function calcularEvolucaoDiariaDoMes(params: {
     let aporteReg = 0;
     const aportesRegularesDesteDia: Array<{ pessoaId?: string; pessoaNome?: string; valor: number }> = [];
     const aportesDoDiaPorPessoa: Record<string, number> = {};
+    const aporteRegularPorPessoa: Record<string, number> = {};
+    const extrasPorPessoa: Record<string, number> = {};
 
     if (params.aportesParticipantes && params.aportesParticipantes.length > 0) {
       params.aportesParticipantes.forEach((ap, idx) => {
         const pid = pids[idx];
         aportesDoDiaPorPessoa[pid] = 0;
+        aporteRegularPorPessoa[pid] = 0;
+        extrasPorPessoa[pid] = 0;
         const diaPessoa = Math.min(Math.max(1, ap.diaAporte ?? 5), diasNoMes);
         if (diaPessoa === dia && (ap.valor || 0) > 0) {
           const val = Math.max(0, ap.valor);
           aporteReg += val;
           aportesDoDiaPorPessoa[pid] = val;
+          aporteRegularPorPessoa[pid] = val;
           aportesRegularesDesteDia.push({
             pessoaId: ap.pessoaId,
             pessoaNome: ap.pessoaNome || "Participante",
@@ -528,7 +536,9 @@ export function calcularEvolucaoDiariaDoMes(params: {
         const share = totalBase > 0
           ? Math.max(0, saldosPessoasAtual[pid] || 0) / totalBase
           : 1 / pids.length;
-        aportesDoDiaPorPessoa[pid] = (aportesDoDiaPorPessoa[pid] || 0) + signedAmount * share;
+        const delta = signedAmount * share;
+        aportesDoDiaPorPessoa[pid] = (aportesDoDiaPorPessoa[pid] || 0) + delta;
+        extrasPorPessoa[pid] = (extrasPorPessoa[pid] || 0) + delta;
       });
     };
 
@@ -537,6 +547,7 @@ export function calcularEvolucaoDiariaDoMes(params: {
       const val = Number(e.valor) || 0;
       if (e.pessoaId && aportesDoDiaPorPessoa[e.pessoaId] !== undefined) {
         aportesDoDiaPorPessoa[e.pessoaId] += val;
+        extrasPorPessoa[e.pessoaId] = (extrasPorPessoa[e.pessoaId] || 0) + val;
       } else {
         distributeSharedAmount(val);
       }
@@ -547,6 +558,7 @@ export function calcularEvolucaoDiariaDoMes(params: {
       const val = Math.abs(Number(e.valor) || 0);
       if (e.pessoaId && aportesDoDiaPorPessoa[e.pessoaId] !== undefined) {
         aportesDoDiaPorPessoa[e.pessoaId] -= val;
+        extrasPorPessoa[e.pessoaId] = (extrasPorPessoa[e.pessoaId] || 0) - val;
       } else {
         distributeSharedAmount(-val);
       }
@@ -575,6 +587,7 @@ export function calcularEvolucaoDiariaDoMes(params: {
 
     // Atualiza saldo individual diário de cada pessoa (proporção calculada sobre saldos de abertura — D+1)
     const saldoDiarioPorPessoaSnapshot: Record<string, number> = {};
+    const rendimentoPorPessoaSnapshot: Record<string, number> = {};
     if (params.aportesParticipantes && params.aportesParticipantes.length > 0) {
       const totalSaldosAbertura = pids.reduce((acc, pid) => acc + Math.max(0, saldosPessoasAtual[pid] || 0), 0);
 
@@ -588,6 +601,7 @@ export function calcularEvolucaoDiariaDoMes(params: {
         const saldoFinalPessoa = Math.max(0, saldoAposAportePessoa + rendimentoPessoa);
         saldosPessoasAtual[pid] = saldoFinalPessoa;
         saldoDiarioPorPessoaSnapshot[pid] = saldoFinalPessoa;
+        rendimentoPorPessoaSnapshot[pid] = rendimentoPessoa;
       });
     }
 
@@ -615,6 +629,9 @@ export function calcularEvolucaoDiariaDoMes(params: {
       isDiaAporteRegular: aportesRegularesDesteDia.length > 0,
       saldoPorPessoa: Object.keys(saldoDiarioPorPessoaSnapshot).length > 0 ? saldoDiarioPorPessoaSnapshot : undefined,
       aportePorPessoa: Object.keys(aportesDoDiaPorPessoa).length > 0 ? aportesDoDiaPorPessoa : undefined,
+      aporteRegularPorPessoa: Object.keys(aporteRegularPorPessoa).length > 0 ? aporteRegularPorPessoa : undefined,
+      extrasPorPessoa: Object.keys(extrasPorPessoa).length > 0 ? extrasPorPessoa : undefined,
+      rendimentoPorPessoa: Object.keys(rendimentoPorPessoaSnapshot).length > 0 ? rendimentoPorPessoaSnapshot : undefined,
     });
   }
 

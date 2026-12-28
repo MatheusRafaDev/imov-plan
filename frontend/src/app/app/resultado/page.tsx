@@ -14,7 +14,6 @@ import { ResultadoPageSkeleton } from "@/components/Skeleton";
 import { SummaryCards } from "./components/SummaryCards";
 import { ParticipantsCard } from "./components/ParticipantsCard";
 import { FinancialSummaryCard } from "./components/FinancialSummaryCard";
-import { ContributionComparisonCard } from "./components/ContributionComparisonCard";
 import { ExportPlanDropdown } from "@/components/ExportPlanDropdown";
 
 import { 
@@ -87,13 +86,6 @@ export default function ResultadoPage() {
   const summary = extractSimulacaoSummary(backendData || null);
   const participantes = extractParticipantesSummary(backendData || null);
   const chartData = extractChartData(backendData || null);
-  const comparativoPorPessoa = useMemo(() => pessoas.map((pessoa) => ({
-    id: pessoa.id,
-    nome: pessoa.nome || "Participante",
-    saldoAtual: Number(progressoAtualPorPessoa[pessoa.id] || 0),
-    saldoPlanejado: Number(saldoPlanejadoAtualPorPessoa[pessoa.id] || 0),
-    metaIndividual: Number(pessoa.meta_individual || 0),
-  })), [pessoas, progressoAtualPorPessoa, saldoPlanejadoAtualPorPessoa]);
 
   const isLoading = isDraftLoading || (calculating && !summary);
 
@@ -166,21 +158,19 @@ export default function ResultadoPage() {
         <InvestmentChart data={chartData} summary={summary} detalhesMensais={backendData.detalhesMensais} />
       </div>
 
-      {/* Financial Summary, Participants & Comparison */}
-      <div className="space-y-4 animate-fade-in-up w-full min-w-0" style={{ animationDelay: "200ms" }}>
-        <div className="grid lg:grid-cols-2 gap-4">
+      {/* Financial Summary & Participants */}
+      <div className="animate-fade-in-up w-full min-w-0" style={{ animationDelay: "200ms" }}>
+        <div className="grid lg:grid-cols-2 gap-4 items-start">
           <FinancialSummaryCard summary={summary} detalhesMensais={backendData.detalhesMensais} />
           <ParticipantsCard
             participantes={participantes}
+            saldoAtual={saldoAtualExibido}
+            saldoPlanejado={saldoPlanejadoAtual}
             metasPorPessoa={Object.fromEntries(pessoas.map((pessoa) => [pessoa.id, Number(pessoa.meta_individual || 0)]))}
             saldosAtuaisPorPessoa={progressoAtualPorPessoa}
+            saldosPlanejadosPorPessoa={saldoPlanejadoAtualPorPessoa}
           />
         </div>
-        <ContributionComparisonCard
-          saldoAtual={saldoAtualExibido}
-          saldoPlanejado={saldoPlanejadoAtual}
-          participantes={comparativoPorPessoa}
-        />
       </div>
 
       {/* Table */}

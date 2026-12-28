@@ -1,8 +1,8 @@
 "use client";
 
-import { useMemo, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { CalendarDays, Info, Target, TrendingUp, X } from "lucide-react";
+import { CalendarDays, Info, Target, TrendingUp, Users, X } from "lucide-react";
 import { brl, calcularEvolucaoDiariaDoMes } from "@/lib/finance";
 import { Button } from "@/components/ui/button";
 import { useModalAccessibility } from "@/hooks/useModalAccessibility";
@@ -26,6 +26,12 @@ export interface DetalheMesDiarioModalProps {
   onSalvarDiaAportePessoa?: (pessoaId: string, novoDia: number) => void;
 }
 
+function primeiroNome(nome?: string): string {
+  const trimmed = (nome || "").trim();
+  if (!trimmed) return "Participante";
+  return trimmed.split(/\s+/)[0];
+}
+
 export function DetalheMesDiarioModal({
   isOpen,
   onClose,
@@ -42,6 +48,13 @@ export function DetalheMesDiarioModal({
   pessoas = [],
 }: DetalheMesDiarioModalProps) {
   useModalAccessibility(onClose, !isOpen);
+  const [pessoaSelecionada, setPessoaSelecionada] = useState<string>("todos");
+
+  const multiPessoas = pessoas.length > 1;
+  const pessoaAtiva =
+    pessoaSelecionada !== "todos"
+      ? pessoas.find((p) => p.id === pessoaSelecionada) ?? null
+      : null;
 
   const hoje = getBrasiliaToday();
   const isMesAtual = useMemo(() => {
@@ -69,31 +82,148 @@ export function DetalheMesDiarioModal({
   }), [dataReferencia, mes, saldoInicialMes, saldosIniciaisPorPessoa, aporteRegular, diaAporteInicial, pessoas, aportesExtras, taxaCdiAnual, percentualCdi, tipoInvestimento]);
 
   const itemHoje = isMesAtual ? resultado.dias.find((dia) => dia.dia === hoje.dia) : undefined;
-  const saldoPrincipal = itemHoje?.saldoFinal ?? resultado.saldoFinalMes;
+  const diaReferenciaSaldo = itemHoje ?? resultado.dias[resultado.dias.length - 1];
   const diasVisiveis = resultado.dias;
+
+  const resumosPorPessoa = useMemo(() => {
+    return pessoas.map((p, idx) => {
+      const key = p.id || `p-${idx}`;
+      const saldoInicialPessoa =
+        saldosIniciaisPorPessoa && saldosIniciaisPorPessoa[key] !== undefined
+          ? Number(saldosIniciaisPorPessoa[key]) || 0
+          : pessoas.length > 0
+            ? resultado.saldoInicialMes / pessoas.length
+            : 0;
+      const totalAportesPessoa = resultado.dias.reduce(
+        (acc, d) => acc + Number(d.aportePorPessoa?.[key] ?? 0),
+        0
+      );
+      const totalRendimentoPessoa = resultado.dias.reduce(
+        (acc, d) => acc + Number(d.rendimentoPorPessoa?.[key] ?? 0),
+        0
+      );
+      const saldoFinalPessoa = Number(
+        diaReferenciaSaldo?.saldoPorPessoa?.[key] ?? saldoInicialPessoa
+      );
+      return {
+        id: key,
+        nome: p.nome || "Participante",
+        nomeCurto: primeiroNome(p.nome),
+        saldoInicial: saldoInicialPessoa,
+        totalAportes: totalAportesPessoa,
+        totalRendimento: totalRendimentoPessoa,
+        saldoFinal: saldoFinalPessoa,
+      };
+    });
+  }, [pessoas, saldosIniciaisPorPessoa, resultado, diaReferenciaSaldo]);
+
+  const resumoPessoaAtiva = pessoaAtiva
+    ? resumosPorPessoa.find((r) => r.id === pessoaAtiva.id) ?? null
+    : null;
+
+  const totalRendimentoVisivel = resumoPessoaAtiva
+    ? resumoPessoaAtiva.totalRendimento
+    : resultado.totalRendimentoMes;
+  const saldoInicialVisivel = resumoPessoaAtiva
+    ? resumoPessoaAtiva.saldoInicial
+    : resultado.saldoInicialMes;
+  const totalAportesVisivel = resumoPessoaAtiva
+    ? resumoPessoaAtiva.totalAportes
+    : resultado.totalAportesMes;
+  const saldoPrincipal = resumoPessoaAtiva
+    ? resumoPessoaAtiva.saldoFinal
+    : (itemHoje?.saldoFinal ?? resultado.saldoFinalMes);
 
   if (!isOpen || typeof document === "undefined") return null;
 
   return createPortal(
     <div className="fixed inset-0 z-[60] flex items-center justify-center bg-background/70 p-4 backdrop-blur-sm" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
-      <section role="dialog" aria-modal="true" aria-labelledby="titulo-evolucao-diaria" className="flex max-h-[90vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-border/70 bg-card text-card-foreground shadow-2xl">
+      <section
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="titulo-evolucao-diaria"
+        className={`flex max-h-[90vh] w-full flex-col overflow-hidden rounded-2xl border border-border/70 bg-card text-card-foreground shadow-2xl ${multiPessoas ? "max-w-5xl" : "max-w-3xl"}`}
+      >
         <header className="flex items-center justify-between gap-3 border-b border-border/50 px-5 py-4 sm:px-6">
           <div className="flex min-w-0 items-center gap-3">
             <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-accent/10 text-accent"><CalendarDays className="h-4 w-4" /></div>
             <div>
               <h3 id="titulo-evolucao-diaria" className="font-display text-lg font-semibold">Evolução diária</h3>
-              <p className="text-xs text-muted-foreground">Mês {mes} · {resultado.nomeMes}</p>
+              <p className="text-xs text-muted-foreground">
+                Mês {mes} · {resultado.nomeMes}
+                {resumoPessoaAtiva ? ` · ${resumoPessoaAtiva.nome}` : ""}
+              </p>
             </div>
           </div>
           <button type="button" onClick={onClose} aria-label="Fechar" className="rounded-lg p-2 text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"><X className="h-5 w-5" /></button>
         </header>
 
-        <div className="flex-1 space-y-5 overflow-y-auto p-5 sm:p-6">
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-            <Resumo label="Saldo no início" valor={brl(resultado.saldoInicialMes)} icone={<Target className="h-4 w-4" />} />
-            <Resumo label="Aportes no mês" valor={formatarComSinal(resultado.totalAportesMes)} destaque={resultado.totalAportesMes < 0 ? "text-destructive" : "text-accent"} />
-            <Resumo label={itemHoje ? "Saldo hoje" : "Saldo no fim do mês"} valor={brl(saldoPrincipal)} destaque="text-foreground" icone={<TrendingUp className="h-4 w-4" />} />
+        <div className="flex-1 space-y-4 overflow-y-auto p-5 sm:p-6">
+          {multiPessoas && (
+            <div className="flex flex-wrap items-center gap-1.5 rounded-xl bg-secondary/40 p-1.5 border border-border/50 w-fit">
+              <button
+                type="button"
+                onClick={() => setPessoaSelecionada("todos")}
+                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
+                  !pessoaAtiva
+                    ? "bg-card text-foreground shadow-xs ring-1 ring-border/70"
+                    : "text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                <Users className="h-3.5 w-3.5" />
+                Todos
+              </button>
+              {pessoas.map((p) => {
+                const active = pessoaAtiva?.id === p.id;
+                return (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => setPessoaSelecionada(p.id)}
+                    title={p.nome}
+                    className={`rounded-lg px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
+                      active
+                        ? "bg-card text-foreground shadow-xs ring-1 ring-border/70"
+                        : "text-muted-foreground hover:text-foreground"
+                    }`}
+                  >
+                    {primeiroNome(p.nome)}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <Resumo label="Saldo no início" valor={brl(saldoInicialVisivel)} icone={<Target className="h-3.5 w-3.5" />} />
+            <Resumo label="Aportes no mês" valor={formatarComSinal(totalAportesVisivel)} destaque={totalAportesVisivel < 0 ? "text-destructive" : "text-accent"} />
+            <Resumo label="Rendimento" valor={totalRendimentoVisivel > 0 ? `+${brl(totalRendimentoVisivel)}` : brl(0)} destaque="text-success" />
+            <Resumo label={itemHoje ? "Saldo hoje" : "Saldo no fim"} valor={brl(saldoPrincipal)} destaque="text-foreground" icone={<TrendingUp className="h-3.5 w-3.5" />} />
           </div>
+
+          {multiPessoas && !pessoaAtiva && (
+            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+              {resumosPorPessoa.map((r) => (
+                <div key={r.id} className="rounded-xl border border-border/50 bg-secondary/20 px-3.5 py-2.5 flex flex-col gap-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-sm font-semibold truncate">{r.nome}</span>
+                    <span className="text-xs font-semibold tabular-nums text-foreground">
+                      {brl(r.saldoFinal)}
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 text-[11px] text-muted-foreground">
+                    <span>Início: <strong className="text-foreground tabular-nums">{brl(r.saldoInicial)}</strong></span>
+                    <span className={r.totalAportes < 0 ? "text-destructive font-medium tabular-nums" : "text-accent font-medium tabular-nums"}>
+                      Aportes: {r.totalAportes === 0 ? brl(0) : formatarComSinal(r.totalAportes)}
+                    </span>
+                    <span className="text-success font-medium tabular-nums">
+                      Rend.: {r.totalRendimento > 0 ? `+${brl(r.totalRendimento)}` : brl(0)}
+                    </span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
 
           <div>
             <h4 className="text-sm font-semibold">Movimentações do mês</h4>
@@ -101,30 +231,113 @@ export function DetalheMesDiarioModal({
           </div>
 
           <div className="overflow-hidden rounded-xl border border-border/60">
-            <div className="max-h-[42vh] overflow-y-auto">
+            <div className="max-h-[42vh] overflow-auto">
               <table className="w-full text-sm">
-                <thead className="sticky top-0 bg-secondary/80 text-xs text-muted-foreground backdrop-blur">
+                <thead className="sticky top-0 z-10 bg-secondary/90 text-xs text-muted-foreground backdrop-blur">
                   <tr>
-                    <th className="px-4 py-3 text-left font-medium">Dia</th>
-                    <th className="px-4 py-3 text-right font-medium">Aportes</th>
-                    <th className="px-4 py-3 text-right font-medium">Extras</th>
-                    <th className="px-4 py-3 text-right font-medium">Rendimento</th>
-                    <th className="px-4 py-3 text-right font-medium">Saldo</th>
+                    <th className="px-3 py-2.5 text-left font-medium whitespace-nowrap">Dia</th>
+                    <th className="px-3 py-2.5 text-right font-medium whitespace-nowrap">Aportes</th>
+                    <th className="px-3 py-2.5 text-right font-medium whitespace-nowrap">Extras</th>
+                    <th className="px-3 py-2.5 text-right font-medium whitespace-nowrap">Rendimento</th>
+                    {!pessoaAtiva && multiPessoas ? (
+                      <>
+                        {resumosPorPessoa.map((r) => (
+                          <th key={r.id} className="px-3 py-2.5 text-right font-medium whitespace-nowrap" title={r.nome}>
+                            Saldo {r.nomeCurto}
+                          </th>
+                        ))}
+                        <th className="px-3 py-2.5 text-right font-medium whitespace-nowrap">Total</th>
+                      </>
+                    ) : (
+                      <th className="px-3 py-2.5 text-right font-medium whitespace-nowrap">
+                        {pessoaAtiva ? `Saldo ${primeiroNome(pessoaAtiva.nome)}` : "Saldo"}
+                      </th>
+                    )}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border/40">
                   {diasVisiveis.map((dia) => {
                     const isHoje = isMesAtual && dia.dia === hoje.dia;
-                    const totalExtrasDia = dia.detalhesExtras.reduce((acc, e) => acc + (e.tipo === "retirada" ? -e.valor : e.valor), 0);
-                    const totalAporteRegularDia = dia.totalAportesDoDia - totalExtrasDia;
-                    const temMovimento = totalAporteRegularDia !== 0 || totalExtrasDia !== 0;
-                    return <tr key={dia.dia} className={isHoje ? "bg-accent/10" : temMovimento ? "bg-secondary/20" : ""}>
-                      <td className="px-4 py-3"><span className="font-semibold">{String(dia.dia).padStart(2, "0")}</span><span className="ml-2 text-xs text-muted-foreground">{dia.diaSemana}</span>{isHoje && <span className="ml-2 rounded bg-accent px-1.5 py-0.5 text-[10px] font-bold text-accent-foreground">HOJE</span>}</td>
-                      <td className={`px-4 py-3 text-right font-medium ${totalAporteRegularDia < 0 ? "text-destructive" : "text-accent"}`}>{totalAporteRegularDia !== 0 ? formatarComSinal(totalAporteRegularDia) : "—"}</td>
-                      <td className={`px-4 py-3 text-right font-medium ${totalExtrasDia < 0 ? "text-destructive" : "text-accent"}`}>{totalExtrasDia !== 0 ? formatarComSinal(totalExtrasDia) : "—"}</td>
-                      <td className="px-4 py-3 text-right text-success">{dia.rendimentoDoDia > 0 ? `+${brl(dia.rendimentoDoDia)}` : "—"}</td>
-                      <td className="px-4 py-3 text-right font-semibold tabular-nums">{brl(dia.saldoFinal)}</td>
-                    </tr>;
+                    const activeKey = pessoaAtiva?.id;
+
+                    const totalExtrasDia = activeKey
+                      ? Number(dia.extrasPorPessoa?.[activeKey] ?? 0)
+                      : dia.detalhesExtras.reduce((acc, e) => acc + (e.tipo === "retirada" ? -e.valor : e.valor), 0);
+                    const totalAporteRegularDia = activeKey
+                      ? Number(dia.aporteRegularPorPessoa?.[activeKey] ?? 0)
+                      : dia.aporteRegular;
+                    const rendimentoDia = activeKey
+                      ? Number(dia.rendimentoPorPessoa?.[activeKey] ?? 0)
+                      : dia.rendimentoDoDia;
+                    const temMovimento = Math.abs(totalAporteRegularDia) > 0.004 || Math.abs(totalExtrasDia) > 0.004;
+
+                    return (
+                      <tr key={dia.dia} className={isHoje ? "bg-accent/10" : temMovimento ? "bg-secondary/20" : ""}>
+                        <td className="px-3 py-2.5 whitespace-nowrap align-top">
+                          <span className="font-semibold">{String(dia.dia).padStart(2, "0")}</span>
+                          <span className="ml-1.5 text-xs text-muted-foreground">{dia.diaSemana}</span>
+                          {isHoje && <span className="ml-1.5 rounded bg-accent px-1.5 py-0.5 text-[10px] font-bold text-accent-foreground">HOJE</span>}
+                        </td>
+                        <td className={`px-3 py-2.5 text-right align-top whitespace-nowrap ${totalAporteRegularDia < 0 ? "text-destructive" : "text-accent"}`}>
+                          <div className="font-medium tabular-nums">
+                            {Math.abs(totalAporteRegularDia) > 0.004 ? formatarComSinal(totalAporteRegularDia) : "—"}
+                          </div>
+                          {!pessoaAtiva && multiPessoas && Math.abs(totalAporteRegularDia) > 0.004 && (
+                            <div className="mt-0.5 space-y-0.5 text-[10px] text-muted-foreground tabular-nums">
+                              {resumosPorPessoa.map((r) => {
+                                const val = Number(dia.aporteRegularPorPessoa?.[r.id] ?? 0);
+                                if (Math.abs(val) <= 0.004) return null;
+                                return <div key={r.id}>{r.nomeCurto}: {formatarComSinal(val)}</div>;
+                              })}
+                            </div>
+                          )}
+                        </td>
+                        <td className={`px-3 py-2.5 text-right align-top whitespace-nowrap ${totalExtrasDia < 0 ? "text-destructive" : "text-accent"}`}>
+                          <div className="font-medium tabular-nums">
+                            {Math.abs(totalExtrasDia) > 0.004 ? formatarComSinal(totalExtrasDia) : "—"}
+                          </div>
+                          {!pessoaAtiva && multiPessoas && Math.abs(totalExtrasDia) > 0.004 && (
+                            <div className="mt-0.5 space-y-0.5 text-[10px] text-muted-foreground tabular-nums">
+                              {resumosPorPessoa.map((r) => {
+                                const val = Number(dia.extrasPorPessoa?.[r.id] ?? 0);
+                                if (Math.abs(val) <= 0.004) return null;
+                                return <div key={r.id} className={val < 0 ? "text-destructive/80" : ""}>{r.nomeCurto}: {formatarComSinal(val)}</div>;
+                              })}
+                            </div>
+                          )}
+                        </td>
+                        <td className="px-3 py-2.5 text-right align-top whitespace-nowrap text-success">
+                          <div className="tabular-nums">
+                            {rendimentoDia > 0.004 ? `+${brl(rendimentoDia)}` : "—"}
+                          </div>
+                          {!pessoaAtiva && multiPessoas && rendimentoDia > 0.004 && (
+                            <div className="mt-0.5 space-y-0.5 text-[10px] text-muted-foreground tabular-nums">
+                              {resumosPorPessoa.map((r) => {
+                                const val = Number(dia.rendimentoPorPessoa?.[r.id] ?? 0);
+                                if (val <= 0.004) return null;
+                                return <div key={r.id}>{r.nomeCurto}: +{brl(val)}</div>;
+                              })}
+                            </div>
+                          )}
+                        </td>
+                        {!pessoaAtiva && multiPessoas ? (
+                          <>
+                            {resumosPorPessoa.map((r) => (
+                              <td key={r.id} className="px-3 py-2.5 text-right align-top whitespace-nowrap tabular-nums text-foreground/90">
+                                {brl(Number(dia.saldoPorPessoa?.[r.id] ?? 0))}
+                              </td>
+                            ))}
+                            <td className="px-3 py-2.5 text-right align-top whitespace-nowrap font-semibold tabular-nums">
+                              {brl(dia.saldoFinal)}
+                            </td>
+                          </>
+                        ) : (
+                          <td className="px-3 py-2.5 text-right align-top whitespace-nowrap font-semibold tabular-nums">
+                            {brl(activeKey ? Number(dia.saldoPorPessoa?.[activeKey] ?? 0) : dia.saldoFinal)}
+                          </td>
+                        )}
+                      </tr>
+                    );
                   })}
                 </tbody>
               </table>
@@ -143,10 +356,18 @@ export function DetalheMesDiarioModal({
 }
 
 function Resumo({ label, valor, destaque = "text-foreground", icone }: { label: string; valor: string; destaque?: string; icone?: ReactNode }) {
-  return <div className="rounded-xl bg-secondary/35 p-4"><div className="mb-2 flex items-center justify-between text-xs text-muted-foreground"><span>{label}</span>{icone}</div><p className={`font-display text-lg font-semibold tabular-nums ${destaque}`}>{valor}</p></div>;
+  return (
+    <div className="rounded-xl bg-secondary/35 p-3">
+      <div className="mb-1 flex items-center justify-between text-[11px] text-muted-foreground">
+        <span>{label}</span>
+        {icone}
+      </div>
+      <p className={`font-display text-base sm:text-lg font-semibold tabular-nums ${destaque}`}>{valor}</p>
+    </div>
+  );
 }
 
 function formatarComSinal(valor: number) {
-  if (valor === 0) return "—";
+  if (Math.abs(valor) <= 0.004) return "—";
   return `${valor > 0 ? "+" : "-"}${brl(Math.abs(valor))}`;
 }
