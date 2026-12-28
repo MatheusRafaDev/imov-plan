@@ -2,11 +2,12 @@
 
 import { useMemo, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { CalendarDays, Info, Target, TrendingUp, Users, X } from "lucide-react";
+import { CalendarDays, Filter, Info, Target, TrendingUp, Users, X } from "lucide-react";
 import { brl, calcularEvolucaoDiariaDoMes } from "@/lib/finance";
 import { Button } from "@/components/ui/button";
 import { useModalAccessibility } from "@/hooks/useModalAccessibility";
 import { getBrasiliaToday } from "@/utils/dates";
+import { getParticipantColor } from "@/utils/participantColors";
 
 export interface DetalheMesDiarioModalProps {
   isOpen: boolean;
@@ -32,6 +33,27 @@ function primeiroNome(nome?: string): string {
   return trimmed.split(/\s+/)[0];
 }
 
+function labelTipoInvestimento(tipo?: string, taxaCdiAnual = 10.5, percentualCdi?: number): string {
+  switch ((tipo || "").toLowerCase()) {
+    case "poupanca":
+      return "Poupança";
+    case "lci_lca":
+      return "LCI / LCA (isento de IR)";
+    case "cdb_100":
+      return `CDB 100% do CDI (${taxaCdiAnual}% a.a.)`;
+    case "cdb_120":
+      return `CDB 120% do CDI (${taxaCdiAnual}% a.a.)`;
+    case "tesouro_selic":
+      return `Tesouro Selic (${taxaCdiAnual}% a.a.)`;
+    case "fundo_di":
+      return `Fundo DI (${taxaCdiAnual}% a.a.)`;
+    case "conta_corrente":
+      return "Conta corrente remunerada";
+    default:
+      return percentualCdi ? `${percentualCdi}% do CDI (${taxaCdiAnual}% a.a.)` : `CDI de ${taxaCdiAnual}% ao ano`;
+  }
+}
+
 export function DetalheMesDiarioModal({
   isOpen,
   onClose,
@@ -49,6 +71,7 @@ export function DetalheMesDiarioModal({
 }: DetalheMesDiarioModalProps) {
   useModalAccessibility(onClose, !isOpen);
   const [pessoaSelecionada, setPessoaSelecionada] = useState<string>("todos");
+  const [somenteMovimento, setSomenteMovimento] = useState(false);
 
   const multiPessoas = pessoas.length > 1;
   const pessoaAtiva =
@@ -83,7 +106,21 @@ export function DetalheMesDiarioModal({
 
   const itemHoje = isMesAtual ? resultado.dias.find((dia) => dia.dia === hoje.dia) : undefined;
   const diaReferenciaSaldo = itemHoje ?? resultado.dias[resultado.dias.length - 1];
-  const diasVisiveis = resultado.dias;
+  const diasVisiveis = useMemo(() => {
+    if (!somenteMovimento) return resultado.dias;
+    const activeKey = pessoaAtiva?.id;
+    const filtrados = resultado.dias.filter((dia) => {
+      if (isMesAtual && dia.dia === hoje.dia) return true;
+      const totalExtrasDia = activeKey
+        ? Number(dia.extrasPorPessoa?.[activeKey] ?? 0)
+        : dia.detalhesExtras.reduce((acc, e) => acc + (e.tipo === "retirada" ? -e.valor : e.valor), 0);
+      const totalAporteRegularDia = activeKey
+        ? Number(dia.aporteRegularPorPessoa?.[activeKey] ?? 0)
+        : dia.aporteRegular;
+      return Math.abs(totalAporteRegularDia) > 0.004 || Math.abs(totalExtrasDia) > 0.004;
+    });
+    return filtrados.length > 0 ? filtrados : resultado.dias;
+  }, [somenteMovimento, resultado.dias, pessoaAtiva?.id, isMesAtual, hoje.dia]);
 
   const resumosPorPessoa = useMemo(() => {
     return pessoas.map((p, idx) => {
@@ -203,10 +240,13 @@ export function DetalheMesDiarioModal({
 
           {multiPessoas && !pessoaAtiva && (
             <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-              {resumosPorPessoa.map((r) => (
+              {resumosPorPessoa.map((r, idx) => (
                 <div key={r.id} className="rounded-xl border border-border/50 bg-secondary/20 px-3.5 py-2.5 flex flex-col gap-1.5">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-sm font-semibold truncate">{r.nome}</span>
+                    <span className="flex items-center gap-2 min-w-0 text-sm font-semibold">
+                      <span className={`h-2 w-2 shrink-0 rounded-full ${getParticipantColor(idx).dot}`} />
+                      <span className="truncate">{r.nome}</span>
+                    </span>
                     <span className="text-xs font-semibold tabular-nums text-foreground">
                       {brl(r.saldoFinal)}
                     </span>
@@ -225,9 +265,23 @@ export function DetalheMesDiarioModal({
             </div>
           )}
 
-          <div>
-            <h4 className="text-sm font-semibold">Movimentações do mês</h4>
-            <p className="text-xs text-muted-foreground">Rendimento líquido já considera os dias úteis.</p>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h4 className="text-sm font-semibold">Movimentações do mês</h4>
+              <p className="text-xs text-muted-foreground">Rendimento líquido já considera os dias úteis.</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setSomenteMovimento((prev) => !prev)}
+              className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
+                somenteMovimento
+                  ? "border-accent/40 bg-accent/10 text-accent"
+                  : "border-border/60 bg-background text-muted-foreground hover:text-foreground hover:bg-secondary/50"
+              }`}
+            >
+              <Filter className="h-3.5 w-3.5" />
+              {somenteMovimento ? "Mostrando só movimentos" : "Só com movimento"}
+            </button>
           </div>
 
           <div className="overflow-hidden rounded-xl border border-border/60">
@@ -272,7 +326,18 @@ export function DetalheMesDiarioModal({
                     const temMovimento = Math.abs(totalAporteRegularDia) > 0.004 || Math.abs(totalExtrasDia) > 0.004;
 
                     return (
-                      <tr key={dia.dia} className={isHoje ? "bg-accent/10" : temMovimento ? "bg-secondary/20" : ""}>
+                      <tr
+                        key={dia.dia}
+                        className={
+                          isHoje
+                            ? "bg-accent/10"
+                            : temMovimento
+                              ? "bg-secondary/25"
+                              : !dia.isDiaUtil
+                                ? "bg-secondary/10 text-muted-foreground/80"
+                                : ""
+                        }
+                      >
                         <td className="px-3 py-2.5 whitespace-nowrap align-top">
                           <span className="font-semibold">{String(dia.dia).padStart(2, "0")}</span>
                           <span className="ml-1.5 text-xs text-muted-foreground">{dia.diaSemana}</span>
@@ -346,7 +411,9 @@ export function DetalheMesDiarioModal({
         </div>
 
         <footer className="flex items-center justify-between gap-4 border-t border-border/50 bg-secondary/10 px-5 py-3 sm:px-6">
-          <p className="hidden items-center gap-1.5 text-xs text-muted-foreground sm:flex"><Info className="h-3.5 w-3.5" /> CDI de {taxaCdiAnual}% ao ano</p>
+          <p className="hidden items-center gap-1.5 text-xs text-muted-foreground sm:flex">
+            <Info className="h-3.5 w-3.5" /> {labelTipoInvestimento(tipoInvestimento, taxaCdiAnual, percentualCdi)}
+          </p>
           <Button type="button" onClick={onClose} className="ml-auto h-9 px-5">Fechar</Button>
         </footer>
       </section>

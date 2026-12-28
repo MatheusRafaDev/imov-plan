@@ -85,13 +85,14 @@ export function SummaryCards({ summary, progressoAtual }: SummaryCardsProps) {
         icon={metaCard.icon}
         variant={metaCard.variant}
         subtitle={metaCard.subtitle}
+        className="p-4 sm:p-5 border-border/50"
       />
 
-      <Card className="p-4 sm:p-5 border-border/50 rounded-xl flex flex-col justify-between">
-        <div className="flex items-center justify-between gap-2 mb-2.5">
-          <div className="flex items-center gap-2 text-muted-foreground">
-            <Target className="w-4 h-4" />
-            <h3 className="font-display text-base font-medium">Progresso atual da meta</h3>
+      <Card className="p-4 sm:p-5 border-border/50 rounded-xl flex flex-col justify-between transition-all duration-300 hover:-translate-y-0.5 hover:shadow-md">
+        <div className="flex items-center justify-between gap-2 mb-2">
+          <div className="flex items-center gap-1.5 text-[10px] uppercase tracking-widest font-medium text-muted-foreground">
+            <Target className="w-3.5 h-3.5" />
+            <span>Progresso atual da meta</span>
           </div>
           <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-accent/10 text-accent border border-accent/20 whitespace-nowrap">
             <CalendarDays className="w-3 h-3" />
@@ -99,12 +100,12 @@ export function SummaryCards({ summary, progressoAtual }: SummaryCardsProps) {
           </span>
         </div>
 
-        <div className="space-y-2.5">
-          <div>
-            <p className="font-display text-2xl font-semibold num leading-tight break-words text-foreground">
+        <div className="space-y-2">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <p className="font-display text-xl md:text-2xl font-semibold num leading-tight break-words text-foreground">
               {formatCurrency(valorProgresso)}
             </p>
-            <p className="mt-0.5 text-xs text-muted-foreground">
+            <p className="text-xs text-muted-foreground num">
               de {formatCurrency(summary.totalNecessario)}
             </p>
           </div>
@@ -132,10 +133,10 @@ export function SummaryCards({ summary, progressoAtual }: SummaryCardsProps) {
         </div>
       </Card>
 
-      <Card className="p-4 sm:p-5 border-border/50 rounded-xl flex flex-col justify-between">
-        <div className="flex items-center gap-2 mb-2.5">
-          <TrendingUp className="w-4 h-4 text-accent" />
-          <h3 className="font-display text-base font-medium">Quanto ainda falta</h3>
+      <Card className="p-4 sm:p-5 border-border/50 rounded-xl flex flex-col justify-center transition-all duration-300 hover:-translate-y-0.5 hover:shadow-md">
+        <div className="flex items-center gap-1.5 text-[10px] uppercase tracking-widest font-medium text-muted-foreground mb-2">
+          <TrendingUp className="w-3.5 h-3.5 text-accent" />
+          <span>Quanto ainda falta</span>
         </div>
 
         {(() => {
@@ -149,7 +150,7 @@ export function SummaryCards({ summary, progressoAtual }: SummaryCardsProps) {
           if (falta <= 0) {
             return (
               <div>
-                <p className="text-2xl font-display font-medium text-success">Meta atingida!</p>
+                <p className="text-xl md:text-2xl font-display font-semibold text-success">Meta atingida!</p>
                 <p className="text-xs text-muted-foreground mt-1">Você já alcançou o valor necessário.</p>
               </div>
             );
@@ -157,7 +158,7 @@ export function SummaryCards({ summary, progressoAtual }: SummaryCardsProps) {
 
           return (
             <div>
-              <p className="text-2xl font-display font-semibold text-foreground num">
+              <p className="text-xl md:text-2xl font-display font-semibold text-foreground num">
                 <Currency value={falta} />
               </p>
               <p className="text-xs text-muted-foreground mt-1">

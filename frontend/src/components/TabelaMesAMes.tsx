@@ -166,7 +166,11 @@ export const TabelaMesAMes = React.memo(function TabelaMesAMes({
   const objetivo = usePlanStore(state => state.objetivo);
   const setObjetivo = usePlanStore(state => state.setObjetivo);
   const taxaCdiAnual = Number(objetivo?.taxaCdiAnual ?? 10.5);
-  const tipoInvestimento = objetivo?.tipoInvestimento || "cdb_100";
+  const tipoInvestimento =
+    objetivo?.tipoInvestimento ||
+    backendData?.tipoInvestimento ||
+    pessoas[0]?.tipoInvestimento ||
+    "cdb_100";
 
   const [editingMes, setEditingMes] = useState<number | null>(null);
   const [mesDetalheDiario, setMesDetalheDiario] = useState<number | null>(null);
@@ -1153,7 +1157,7 @@ export const TabelaMesAMes = React.memo(function TabelaMesAMes({
             aporteRegular={row.aporteRegular}
             aportesExtras={rowExtras}
             taxaCdiAnual={Number(sim?.taxaCdiAnual || taxaCdiAnual)}
-            percentualCdi={Number(sim?.percentualCdi ?? objetivo?.percentualCdi ?? 100)}
+            percentualCdi={tipoInvestimento ? undefined : Number(sim?.percentualCdi ?? objetivo?.percentualCdi ?? 100)}
             tipoInvestimento={tipoInvestimento}
             diaAporteInicial={diaAporteConfig}
             pessoas={participantesDoMes}

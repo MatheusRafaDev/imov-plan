@@ -273,7 +273,7 @@ export function usePlanLogic() {
       saldoPlanejadoAtual: saldoPlanejado.saldoTotal,
       saldoPlanejadoAtualPorPessoa: saldoPlanejado.saldoPorPessoa,
     };
-  }, [state.objetivo, state.pessoas, state.aportesExtras, state.diasDoAportePorMes, state.diaDoAporte, simulacaoData, tipoInvestimentoEfetivo]);
+  }, [state.pessoas, state.aportesExtras, state.diasDoAportePorMes, state.diaDoAporte, simulacaoData, tipoInvestimentoEfetivo]);
 
   return {
     ...state,

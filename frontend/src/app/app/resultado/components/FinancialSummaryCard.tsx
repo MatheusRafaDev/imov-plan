@@ -73,6 +73,34 @@ export function FinancialSummaryCard({ summary, detalhesMensais = [] }: Financia
             <Currency value={totalAcumuladoFinal} />
           </span>
         </div>
+
+        {summary.totalNecessario > 0 && (() => {
+          const percentualMeta = (totalAcumuladoFinal / summary.totalNecessario) * 100;
+          const diffMeta = totalAcumuladoFinal - summary.totalNecessario;
+          const atinge = diffMeta >= -0.005;
+          return (
+            <div className="mt-3 rounded-lg border border-border/40 bg-secondary/25 px-3 py-2 space-y-1.5">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <span className="text-muted-foreground">
+                  Meta do plano: <strong className="text-foreground num"><Currency value={summary.totalNecessario} /></strong>
+                </span>
+                <span className={`font-semibold num ${atinge ? "text-success" : "text-warning"}`}>
+                  {atinge ? (
+                    <>Atinge ({percentualMeta.toFixed(1)}% · +<Currency value={Math.max(0, diffMeta)} />)</>
+                  ) : (
+                    <>{percentualMeta.toFixed(1)}% · Faltam <Currency value={Math.abs(diffMeta)} /></>
+                  )}
+                </span>
+              </div>
+              <div className="h-1.5 w-full overflow-hidden rounded-full bg-border/70">
+                <div
+                  className={`h-full rounded-full transition-all ${atinge ? "bg-success" : "bg-warning"}`}
+                  style={{ width: `${Math.min(100, Math.max(0, percentualMeta))}%` }}
+                />
+              </div>
+            </div>
+          );
+        })()}
       </div>
     </Card>
   );

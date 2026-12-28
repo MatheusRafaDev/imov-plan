@@ -5,6 +5,7 @@ import { Card } from "@/components/ui/card";
 import { Currency } from "@/components/ui/Currency";
 import { Percentage } from "@/components/ui/Percentage";
 import { ArrowDownRight, ArrowUpRight, CheckCircle2, CircleDollarSign, Target, Users } from "lucide-react";
+import { getParticipantColor } from "@/utils/participantColors";
 
 interface ParticipantsCardProps {
   participantes: ParticipanteSummary[];
@@ -103,7 +104,8 @@ export function ParticipantsCard({
       )}
 
       <div className="space-y-3">
-        {participantes.map((p) => {
+        {participantes.map((p, idx) => {
+          const pColor = getParticipantColor(idx);
           const metaIndividual = Number(metasPorPessoa[p.participanteId] || 0);
           const temMeta = metaIndividual > 0;
           const temSaldoHoje = p.participanteId in saldosAtuaisPorPessoa;
@@ -118,7 +120,7 @@ export function ParticipantsCard({
           const diffMetaFinal = temMeta ? p.saldoFinal - metaIndividual : 0;
 
           const barraValor = temMeta && temSaldoHoje ? percHoje : p.percentualDoTotal;
-          const barraCor = temMeta && temSaldoHoje && faltaHoje <= 0 ? "bg-success" : "bg-accent";
+          const barraCor = temMeta && temSaldoHoje && faltaHoje <= 0 ? "bg-success" : pColor.bar;
 
           return (
             <div
@@ -127,7 +129,10 @@ export function ParticipantsCard({
             >
               <div className="flex flex-wrap justify-between items-end gap-x-3 gap-y-1">
                 <div className="min-w-0">
-                  <p className="text-sm font-semibold truncate">{p.nome}</p>
+                  <p className="flex items-center gap-2 text-sm font-semibold min-w-0">
+                    <span className={`h-2 w-2 shrink-0 rounded-full ${pColor.dot}`} />
+                    <span className="truncate">{p.nome}</span>
+                  </p>
                   <p className="text-[11px] text-muted-foreground">
                     Projeção final: <span className="font-medium text-foreground num"><Currency value={p.saldoFinal} /></span> (<Percentage value={p.percentualDoTotal} />)
                   </p>

@@ -429,18 +429,18 @@ export default function PlanejamentoPage() {
       )}
 
       {/* Top Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6 animate-fade-in-up" style={{ animationDelay: '100ms' }}>
-        <Card className={`relative overflow-hidden p-5 sm:p-6 flex flex-col justify-center items-center text-center rounded-2xl transition-all duration-300 hover:shadow-lg ${!atingiuMeta || foraDoPrazo ? 'bg-destructive/5 border-destructive/20 hover:border-destructive/40' : 'bg-success/5 border-success/20 hover:border-success/40'}`}>
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 animate-fade-in-up" style={{ animationDelay: '100ms' }}>
+        <Card className={`relative overflow-hidden p-4 sm:p-5 flex flex-col justify-center items-center text-center rounded-xl transition-all duration-300 hover:shadow-md ${!atingiuMeta || foraDoPrazo ? 'bg-destructive/5 border-destructive/20 hover:border-destructive/40' : 'bg-success/5 border-success/20 hover:border-success/40'}`}>
           <div className={`absolute top-0 left-0 w-full h-1 opacity-40 ${!atingiuMeta || foraDoPrazo ? 'bg-destructive' : 'bg-success'}`} />
-          <p className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider mb-2">
+          <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider mb-1.5">
             {exibirTempoRestante ? "Tempo restante para a meta" : "Tempo estimado"}
           </p>
           <div className="flex items-end gap-1">
-            <p className={`font-display text-5xl sm:text-6xl lg:text-7xl num tracking-tight ${!atingiuMeta || foraDoPrazo ? 'text-destructive' : 'text-success'}`}>
+            <p className={`font-display text-4xl sm:text-5xl num tracking-tight ${!atingiuMeta || foraDoPrazo ? 'text-destructive' : 'text-success'}`}>
               {mesesExibidosCard !== null ? `${mesesExibidosCard}` : "—"}
             </p>
             {mesesExibidosCard !== null && (
-              <span className="text-sm font-medium text-muted-foreground pb-2 sm:pb-3">
+              <span className="text-sm font-medium text-muted-foreground pb-1.5">
                 {mesesExibidosCard === 1 ? "mês" : "meses"}
               </span>
             )}
@@ -496,9 +496,9 @@ export default function PlanejamentoPage() {
           )}
         </Card>
 
-        <Card className="min-w-0 p-5 sm:p-6 border-border/40 rounded-2xl flex flex-col justify-center transition-all duration-300 hover:shadow-lg hover:border-border/60">
-          <div className="flex items-center justify-between mb-4">
-            <p className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">Progresso atual da meta</p>
+        <Card className="min-w-0 p-4 sm:p-5 border-border/50 rounded-xl flex flex-col justify-center transition-all duration-300 hover:shadow-md hover:border-border/70">
+          <div className="flex items-center justify-between mb-3">
+            <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">Progresso atual da meta</p>
             <Button 
               variant="ghost" 
               size="icon" 
@@ -538,10 +538,10 @@ export default function PlanejamentoPage() {
           onClose={() => setIsEditingTotal(false)}
         />
 
-        <Card className="p-5 sm:p-6 border-border/40 rounded-2xl flex flex-col justify-between transition-all duration-300 hover:shadow-lg hover:border-border/60">
+        <Card className="p-4 sm:p-5 border-border/50 rounded-xl flex flex-col justify-between transition-all duration-300 hover:shadow-md hover:border-border/70">
           <div className="space-y-2">
             <div className="flex items-center justify-between">
-              <p className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">Capacidade & Aporte</p>
+              <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">Capacidade & Aporte</p>
               <span className="text-[10px] text-muted-foreground font-medium">
                 {sobraTotal > aporteTotal 
                   ? `Sobra livre: ${brl(sobraTotal - aporteTotal)}` 

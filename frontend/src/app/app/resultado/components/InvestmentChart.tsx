@@ -15,6 +15,7 @@ import {
   ReferenceDot,
 } from "recharts";
 import { formatCurrency } from "@/utils/formatters";
+import { getParticipantColor } from "@/utils/participantColors";
 
 interface InvestmentChartProps {
   data: ChartDataPoint[];
@@ -162,9 +163,21 @@ function CustomTooltip({ active, payload, label, detalhesMensais = [] }: CustomT
             <span style={{ color: "hsl(var(--muted-foreground))", fontSize: 11, fontWeight: 600, textTransform: "uppercase", letterSpacing: "0.04em" }}>
               Por participante
             </span>
-            {participantesMes.map((part) => (
+            {participantesMes.map((part, idx) => (
               <div key={part.participanteId} style={{ display: "flex", justifyContent: "space-between", gap: 20, alignItems: "center" }}>
-                <span style={{ color: "hsl(var(--muted-foreground))", fontSize: 12 }}>{part.nome || "Participante"}</span>
+                <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                  <span
+                    style={{
+                      width: 7,
+                      height: 7,
+                      borderRadius: "50%",
+                      background: getParticipantColor(idx).hex,
+                      display: "inline-block",
+                      flexShrink: 0,
+                    }}
+                  />
+                  <span style={{ color: "hsl(var(--muted-foreground))", fontSize: 12 }}>{part.nome || "Participante"}</span>
+                </div>
                 <span style={{ color: "hsl(var(--foreground))", fontSize: 12, fontWeight: 600 }}>
                   {formatCurrency(part.saldo)}
                 </span>
