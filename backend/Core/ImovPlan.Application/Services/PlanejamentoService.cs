@@ -652,8 +652,8 @@ namespace ImovPlan.Application.Services
             }
             catch (Exception ex)
             {
-                _logger?.LogWarning(ex, "Falha ao carregar participantes do plano {PlanoId}. Usando lista vazia.", id);
-                participantesDoPlano = new List<Participante>();
+                _logger?.LogError(ex, "Falha ao carregar participantes do plano {PlanoId}. Abortando montagem do rascunho para evitar perda de dados.", id);
+                throw;
             }
 
             // Fetch AportesExtras

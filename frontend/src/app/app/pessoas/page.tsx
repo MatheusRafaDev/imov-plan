@@ -36,7 +36,7 @@ const calcularGastos = (p: { usar_gastos_detalhados?: boolean; gastos_detalhados
 };
 
 export default function PessoasPage() {
-  const { pessoas, setPessoas, saveDraft, salvarPlano, objetivo, setObjetivo, cenario, planoId, calcularBackend, calculating, isDraftLoading, progressoAtual, progressoAtualPorPessoa } = usePlanLogic();
+  const { pessoas, setPessoas, saveDraft, salvarPlano, objetivo, setObjetivo, cenario, planoId, calcularBackend, calculating, isDraftLoading, isDraftError, hydratedDraftData, progressoAtual, progressoAtualPorPessoa } = usePlanLogic();
   
   const totalObjetivo = Number(objetivo?.valorJaGuardado ?? 0);
   
@@ -66,7 +66,7 @@ export default function PessoasPage() {
   }, [planoId, objetivo, cenario, router, isLoading]);
 
   useEffect(() => {
-    if (isLoading) return;
+    if (isLoading || isDraftError || !hydratedDraftData) return;
     if (pessoas.length === 0 && user && planoId && !wasInitialized.current) {
       const defaultPessoa: Pessoa = {
         id: generateObjectId(),
@@ -83,7 +83,7 @@ export default function PessoasPage() {
       setPessoas([defaultPessoa]);
       saveDraft({ pessoas: [defaultPessoa] });
     }
-  }, [isLoading, user, pessoas.length, setPessoas, planoId, saveDraft, totalObjetivo]);
+  }, [isLoading, isDraftError, hydratedDraftData, user, pessoas.length, setPessoas, planoId, saveDraft, totalObjetivo]);
 
   const prosseguir = async () => {
     try {

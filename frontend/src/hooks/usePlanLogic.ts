@@ -39,7 +39,7 @@ export function usePlanLogic() {
   const planoId = state.planoId;
 
   // 1. Data Fetching (Queries)
-  const { isLoading: isDraftLoading } = usePlanDraft(planoId);
+  const { isLoading: isDraftLoading, isError: isDraftError } = usePlanDraft(planoId);
   const { data: simulacaoData, isLoading: isSimulacaoLoading } = useUltimaSimulacao(planoId);
   
   // 3. Mutations
@@ -57,9 +57,15 @@ export function usePlanLogic() {
 
       const currentState = usePlanStore.getState();
       const targetPlanoId = currentState.planoId || planoId;
+      const canSendCurrentPessoas =
+        !isDraftLoading &&
+        !isDraftError &&
+        (!targetPlanoId || currentState.hydratedDraftData !== null || currentState.pessoas.length > 0);
       const payload = {
         objetivo: patchObj?.objetivo !== undefined ? patchObj.objetivo : currentState.objetivo,
-        pessoas: patchObj?.pessoas !== undefined ? patchObj.pessoas : currentState.pessoas,
+        pessoas: patchObj?.pessoas !== undefined
+          ? patchObj.pessoas
+          : (canSendCurrentPessoas ? currentState.pessoas : undefined),
         bancoEscolhido: patchObj?.bancoEscolhido !== undefined ? patchObj.bancoEscolhido : currentState.bancoEscolhido,
         aportesExtras: patchObj?.aportesExtras !== undefined
           ? patchObj.aportesExtras
@@ -107,9 +113,9 @@ export function usePlanLogic() {
     if (scheduledPlanoId !== undefined && usePlanStore.getState().planoId !== scheduledPlanoId) {
       return;
     }
-    // Nunca persistir uma store vazia enquanto o rascunho está carregando.
+    // Nunca persistir uma store vazia enquanto o rascunho está carregando ou falhou ao carregar.
     // O backend trata pessoas: [] como remoção de todos os participantes.
-    if (isDraftLoading) {
+    if (isDraftLoading || isDraftError) {
       return;
     }
     saveDraftCore();
@@ -269,6 +275,7 @@ export function usePlanLogic() {
     backendData: simulacaoData,
     calculating: isCalculating || isSimulacaoLoading,
     isDraftLoading,
+    isDraftError,
     saveDraft,
     salvarPlano,
     calcularBackend,

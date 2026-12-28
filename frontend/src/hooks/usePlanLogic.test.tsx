@@ -570,4 +570,31 @@ describe("usePlanLogic - progressoAtual, salvamento e integração", () => {
       expect(usePlanStore.getState().pessoas[0]?.nome).toBe("Alice");
     });
   });
+
+  it("salvarPlano com patch parcial enquanto rascunho ainda está carregando não envia pessoas: []", async () => {
+    vi.mocked(api.get).mockImplementation(() => new Promise(() => {}) as any);
+    vi.mocked(api.put).mockResolvedValue({ data: null, status: 200 } as any);
+
+    usePlanStore.getState().setPlanoId("plan-partial-loading");
+    const { result } = renderHook(() => usePlanLogic(), { wrapper });
+
+    await act(async () => {
+      await result.current.salvarPlano({
+        objetivo: {
+          nomePlano: "Casa Nova",
+          valorImovel: 500000,
+          percentualEntrada: 20,
+          percentualCustosExtras: 5,
+          dataInicio: "2026-04-01" as any,
+        },
+      });
+    });
+
+    expect(api.put).toHaveBeenCalledWith(
+      "/plano/draft/plan-partial-loading",
+      expect.not.objectContaining({
+        pessoas: expect.anything(),
+      })
+    );
+  });
 });

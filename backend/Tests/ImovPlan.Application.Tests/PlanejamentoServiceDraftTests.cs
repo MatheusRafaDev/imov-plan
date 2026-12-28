@@ -511,7 +511,8 @@ namespace ImovPlan.Application.Tests
 
             var loaded2 = await service.GetDraftAsync(planId, userId);
             Assert.NotNull(loaded2);
-            Assert.Equal(2000m, loaded2!.AportesRegularesEditados![1]);
+            Assert.Equal(realPersonId, Assert.Single(loaded2!.Pessoas!).Id);
+            Assert.Equal(2000m, loaded2.AportesRegularesEditados![1]);
             Assert.Equal(1800m, loaded2.AportesRegularesEditadosPorPessoa![realPersonId!][2]);
         }
     }

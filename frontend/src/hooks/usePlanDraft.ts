@@ -120,7 +120,7 @@ export function formatDraftPayload(payload: {
       estado: payload.objetivo.estado || undefined,
       cidade: payload.objetivo.cidade || undefined,
     } : null,
-    pessoas: (payload.pessoas || []).map((p: any) => {
+    pessoas: payload.pessoas !== undefined ? (payload.pessoas || []).map((p: any) => {
       const hasExplicitValorAtual = p.valorAtual !== undefined && p.valorAtual !== null && p.valorAtual !== "";
       const checkpointDate = formatarDataCheckpoint(p.dataValorAtual);
       return {
@@ -144,7 +144,7 @@ export function formatDraftPayload(payload: {
         valorAtual: hasExplicitValorAtual ? Number(p.valorAtual) : null,
         dataValorAtual: checkpointDate ?? (hasExplicitValorAtual ? getBrasiliaToday().dataStr : null),
       };
-    }),
+    }) : undefined,
     bancoEscolhido: payload.bancoEscolhido ? {
       id: payload.bancoEscolhido.id,
       nome: payload.bancoEscolhido.nome || "",
