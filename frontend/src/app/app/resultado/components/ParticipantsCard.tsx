@@ -10,9 +10,14 @@ import { User } from "lucide-react";
 interface ParticipantsCardProps {
   participantes: ParticipanteSummary[];
   metasPorPessoa?: Record<string, number>;
+  saldosAtuaisPorPessoa?: Record<string, number>;
 }
 
-export function ParticipantsCard({ participantes, metasPorPessoa = {} }: ParticipantsCardProps) {
+export function ParticipantsCard({
+  participantes,
+  metasPorPessoa = {},
+  saldosAtuaisPorPessoa = {},
+}: ParticipantsCardProps) {
   if (!participantes || participantes.length === 0) return null;
 
   return (
@@ -25,14 +30,18 @@ export function ParticipantsCard({ participantes, metasPorPessoa = {} }: Partici
       <div className="space-y-6">
         {participantes.map((p) => {
           const metaIndividual = Number(metasPorPessoa[p.participanteId] || 0);
-          const diffMeta = metaIndividual > 0 ? p.saldoFinal - metaIndividual : 0;
+          const saldoHoje = Number(saldosAtuaisPorPessoa[p.participanteId] ?? 0);
+          const temSaldoHoje = p.participanteId in saldosAtuaisPorPessoa;
+          const faltaHoje = metaIndividual > 0 ? Math.max(0, metaIndividual - saldoHoje) : 0;
+          const percHoje = metaIndividual > 0 ? Math.min(100, Math.max(0, (saldoHoje / metaIndividual) * 100)) : 0;
+          const diffMetaFinal = metaIndividual > 0 ? p.saldoFinal - metaIndividual : 0;
           return (
           <div key={p.participanteId} className="flex flex-col gap-2">
             <div className="flex flex-wrap justify-between items-end gap-2">
               <div>
                 <p className="font-medium">{p.nome}</p>
                 <p className="text-xs text-muted-foreground">
-                  <Currency value={p.saldoFinal} /> (<Percentage value={p.percentualDoTotal} />)
+                  Projeção final: <Currency value={p.saldoFinal} /> (<Percentage value={p.percentualDoTotal} />)
                 </p>
               </div>
               <div className="text-right">
@@ -50,15 +59,27 @@ export function ParticipantsCard({ participantes, metasPorPessoa = {} }: Partici
             </div>
             <ProgressBar value={p.percentualDoTotal} showValue={false} height="h-1.5" />
             {metaIndividual > 0 && (
-              <div className="flex items-center justify-between text-xs text-muted-foreground">
-                <span>
-                  Meta: <strong className="text-foreground"><Currency value={metaIndividual} /></strong>
-                </span>
-                <span className={diffMeta >= 0 ? "text-success font-medium" : "text-destructive font-medium"}>
-                  {diffMeta >= 0
-                    ? <>Meta atingida (+<Currency value={diffMeta} />)</>
-                    : <>Falta <Currency value={Math.abs(diffMeta)} /></>}
-                </span>
+              <div className="rounded-lg bg-secondary/35 border border-border/40 px-3 py-2 space-y-1 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-muted-foreground">
+                    Meta individual: <strong className="text-foreground"><Currency value={metaIndividual} /></strong>
+                  </span>
+                  <span className={diffMetaFinal >= 0 ? "text-success font-medium" : "text-destructive font-medium"}>
+                    {diffMetaFinal >= 0
+                      ? <>No prazo: atinge (+<Currency value={diffMetaFinal} />)</>
+                      : <>No prazo: faltará <Currency value={Math.abs(diffMetaFinal)} /></>}
+                  </span>
+                </div>
+                {temSaldoHoje && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-muted-foreground">
+                    <span>
+                      Hoje: <strong className="text-foreground"><Currency value={saldoHoje} /></strong> ({percHoje.toFixed(1)}%)
+                    </span>
+                    <span className={faltaHoje <= 0 ? "text-success font-medium" : "text-accent font-medium"}>
+                      {faltaHoje <= 0 ? "Meta já alcançada!" : <>Falta hoje: <Currency value={faltaHoje} /></>}
+                    </span>
+                  </div>
+                )}
               </div>
             )}
           </div>

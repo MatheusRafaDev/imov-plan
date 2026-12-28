@@ -2,16 +2,21 @@
 
 import { Card } from "@/components/ui/card";
 import { Currency } from "@/components/ui/Currency";
-import { ArrowDownRight, ArrowUpRight, CalendarX2, CheckCircle2, CircleDollarSign, Equal, Target, Users } from "lucide-react";
+import { ArrowDownRight, ArrowUpRight, CheckCircle2, CircleDollarSign, Equal, Target, Users } from "lucide-react";
 
 interface ContributionComparisonCardProps {
   saldoAtual: number;
   saldoPlanejado: number;
-  participantes?: Array<{ id: string; nome: string; saldoAtual: number; saldoPlanejado: number }>;
-  mesComMaiorFalha?: { mes: number; data: string; valor: number } | null;
+  participantes?: Array<{
+    id: string;
+    nome: string;
+    saldoAtual: number;
+    saldoPlanejado: number;
+    metaIndividual?: number;
+  }>;
 }
 
-export function ContributionComparisonCard({ saldoAtual, saldoPlanejado, participantes = [], mesComMaiorFalha = null }: ContributionComparisonCardProps) {
+export function ContributionComparisonCard({ saldoAtual, saldoPlanejado, participantes = [] }: ContributionComparisonCardProps) {
   const diferenca = saldoAtual - saldoPlanejado;
   const acima = diferenca > 0.005;
   const abaixo = diferenca < -0.005;
@@ -62,26 +67,54 @@ export function ContributionComparisonCard({ saldoAtual, saldoPlanejado, partici
             <div className="divide-y divide-border/40">
               {participantes.map((participante) => {
                 const diferencaPessoa = participante.saldoAtual - participante.saldoPlanejado;
-                const percentualPessoa = participante.saldoPlanejado > 0
-                  ? Math.min(100, Math.max(0, (participante.saldoAtual / participante.saldoPlanejado) * 100))
-                  : 100;
+                const metaIndividual = Number(participante.metaIndividual || 0);
+                const temMeta = metaIndividual > 0;
+                const faltaMeta = temMeta ? Math.max(0, metaIndividual - participante.saldoAtual) : 0;
+                const excedenteMeta = temMeta ? Math.max(0, participante.saldoAtual - metaIndividual) : 0;
+                const percentualPessoa = temMeta
+                  ? Math.min(100, Math.max(0, (participante.saldoAtual / metaIndividual) * 100))
+                  : participante.saldoPlanejado > 0
+                    ? Math.min(100, Math.max(0, (participante.saldoAtual / participante.saldoPlanejado) * 100))
+                    : 100;
                 return (
-                  <div key={participante.id} className="px-4 py-3">
+                  <div key={participante.id} className="px-4 py-3.5 space-y-2.5">
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0">
                         <p className="truncate text-sm font-semibold">{participante.nome}</p>
-                        <p className="mt-0.5 text-xs text-muted-foreground">Planejado: {formatCurrency(participante.saldoPlanejado)}</p>
+                        <p className="mt-0.5 text-xs text-muted-foreground">
+                          Planejado até hoje: <span className="font-medium text-foreground">{formatCurrency(participante.saldoPlanejado)}</span>
+                        </p>
                       </div>
-                      <div className="text-right">
+                      <div className="text-right shrink-0">
                         <p className="text-sm font-semibold tabular-nums">{formatCurrency(participante.saldoAtual)}</p>
                         <p className={`text-xs font-medium ${diferencaPessoa > 0.005 ? "text-success" : diferencaPessoa < -0.005 ? "text-destructive" : "text-muted-foreground"}`}>
-                          {diferencaPessoa > 0.005 ? `+${formatCurrency(diferencaPessoa)}` : diferencaPessoa < -0.005 ? `-${formatCurrency(Math.abs(diferencaPessoa))}` : "No planejado"}
+                          {diferencaPessoa > 0.005 ? `+${formatCurrency(diferencaPessoa)} vs plano` : diferencaPessoa < -0.005 ? `-${formatCurrency(Math.abs(diferencaPessoa))} vs plano` : "No planejado"}
                         </p>
                       </div>
                     </div>
-                    <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-border/70">
-                      <div className={`h-full rounded-full ${diferencaPessoa < -0.005 ? "bg-destructive" : diferencaPessoa > 0.005 ? "bg-success" : "bg-accent"}`} style={{ width: `${percentualPessoa}%` }} />
+                    <div className="h-1.5 overflow-hidden rounded-full bg-border/70">
+                      <div
+                        className={`h-full rounded-full transition-all ${
+                          temMeta
+                            ? (faltaMeta <= 0 ? "bg-success" : "bg-accent")
+                            : (diferencaPessoa < -0.005 ? "bg-destructive" : diferencaPessoa > 0.005 ? "bg-success" : "bg-accent")
+                        }`}
+                        style={{ width: `${percentualPessoa}%` }}
+                      />
                     </div>
+                    {temMeta && (
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <span className="text-muted-foreground">
+                          Meta: <strong className="text-foreground">{formatCurrency(metaIndividual)}</strong>{" "}
+                          <span className="text-[11px]">({percentualPessoa.toFixed(1)}%)</span>
+                        </span>
+                        <span className={faltaMeta <= 0 ? "text-success font-medium" : "text-accent font-medium"}>
+                          {faltaMeta <= 0
+                            ? `Meta atingida (+${formatCurrency(excedenteMeta)})`
+                            : `Falta ${formatCurrency(faltaMeta)}`}
+                        </span>
+                      </div>
+                    )}
                   </div>
                 );
               })}
@@ -89,17 +122,6 @@ export function ContributionComparisonCard({ saldoAtual, saldoPlanejado, partici
           </div>
         )}
 
-        {mesComMaiorFalha && (
-          <div className="mt-4 flex items-start gap-3 rounded-xl border border-destructive/20 bg-destructive/5 p-4">
-            <CalendarX2 className="mt-0.5 h-4 w-4 shrink-0 text-destructive" />
-            <div>
-              <p className="text-sm font-semibold text-foreground">Mês com maior desvio de aporte</p>
-              <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">
-                No Mês {mesComMaiorFalha.mes} ({formatMonth(mesComMaiorFalha.data)}), faltaram {formatCurrency(mesComMaiorFalha.valor)} em relação ao aporte planejado.
-              </p>
-            </div>
-          </div>
-        )}
       </div>
     </Card>
   );
@@ -107,11 +129,4 @@ export function ContributionComparisonCard({ saldoAtual, saldoPlanejado, partici
 
 function formatCurrency(value: number) {
   return new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(value);
-}
-
-function formatMonth(data: string) {
-  const match = String(data).match(/^(\d{4})-(\d{2})/);
-  if (!match) return "mês não informado";
-  return new Intl.DateTimeFormat("pt-BR", { month: "long", year: "numeric", timeZone: "UTC" })
-    .format(new Date(`${match[1]}-${match[2]}-01T12:00:00Z`));
 }

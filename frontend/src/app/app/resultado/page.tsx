@@ -92,16 +92,8 @@ export default function ResultadoPage() {
     nome: pessoa.nome || "Participante",
     saldoAtual: Number(progressoAtualPorPessoa[pessoa.id] || 0),
     saldoPlanejado: Number(saldoPlanejadoAtualPorPessoa[pessoa.id] || 0),
+    metaIndividual: Number(pessoa.meta_individual || 0),
   })), [pessoas, progressoAtualPorPessoa, saldoPlanejadoAtualPorPessoa]);
-  const mesComMaiorFalha = useMemo(() => {
-    if (!backendData) return null;
-    const aportePlanejado = backendData.participantesSnapshot.reduce((total, pessoa) => total + Number(pessoa.aporteMensal || 0), 0);
-    return backendData.detalhesMensais
-      .filter((linha) => linha.mes > 0 && mesesConcluidos.includes(linha.mes))
-      .map((linha) => ({ ...linha, falta: aportePlanejado - Number(linha.aporteMensal || 0) }))
-      .filter((linha) => linha.falta > 0.005)
-      .sort((a, b) => b.falta - a.falta)[0] ?? null;
-  }, [backendData, mesesConcluidos]);
 
   const isLoading = isDraftLoading || (calculating && !summary);
 
@@ -181,17 +173,13 @@ export default function ResultadoPage() {
           <ParticipantsCard
             participantes={participantes}
             metasPorPessoa={Object.fromEntries(pessoas.map((pessoa) => [pessoa.id, Number(pessoa.meta_individual || 0)]))}
+            saldosAtuaisPorPessoa={progressoAtualPorPessoa}
           />
         </div>
         <ContributionComparisonCard
           saldoAtual={saldoAtualExibido}
           saldoPlanejado={saldoPlanejadoAtual}
           participantes={comparativoPorPessoa}
-          mesComMaiorFalha={mesComMaiorFalha ? {
-            mes: mesComMaiorFalha.mes,
-            data: mesComMaiorFalha.dataReferencia,
-            valor: mesComMaiorFalha.falta,
-          } : null}
         />
       </div>
 
