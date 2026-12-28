@@ -192,6 +192,21 @@ export default function PlanejamentoPage() {
 
   // Cálculo detalhado da viabilidade
   const faltaParaMeta = Math.max(0, meta - totalGuardado);
+  const hojeBr = getBrasiliaToday();
+  const dataAlvo = backendData?.dataPrevistaAlvo ? new Date(backendData.dataPrevistaAlvo) : null;
+  const mesesRestantesCalculado = dataAlvo
+    ? Math.max(0, (dataAlvo.getUTCFullYear() - hojeBr.ano) * 12 + (dataAlvo.getUTCMonth() - (hojeBr.mes - 1)))
+    : mesesEstimados;
+  const mesesRestantes = faltaParaMeta <= 0 && meta > 0
+    ? 0
+    : mesesRestantesCalculado;
+  const exibirTempoRestante =
+    atingiuMeta &&
+    !foraDoPrazo &&
+    mesesRestantes !== null &&
+    mesesEstimados !== null &&
+    mesesRestantes <= mesesEstimados;
+  const mesesExibidosCard = exibirTempoRestante ? mesesRestantes : mesesEstimados;
   const aporteNecessarioLinear = faltaParaMeta > 0 && prazoMeses > 0 ? faltaParaMeta / prazoMeses : 0;
   const aporteNecessarioComJuros = (meta > 0 && prazoMeses > 0 && faltaParaMeta > 0)
     ? aporteNecessarioParaPrazo({
@@ -417,14 +432,16 @@ export default function PlanejamentoPage() {
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6 animate-fade-in-up" style={{ animationDelay: '100ms' }}>
         <Card className={`relative overflow-hidden p-5 sm:p-6 flex flex-col justify-center items-center text-center rounded-2xl transition-all duration-300 hover:shadow-lg ${!atingiuMeta || foraDoPrazo ? 'bg-destructive/5 border-destructive/20 hover:border-destructive/40' : 'bg-success/5 border-success/20 hover:border-success/40'}`}>
           <div className={`absolute top-0 left-0 w-full h-1 opacity-40 ${!atingiuMeta || foraDoPrazo ? 'bg-destructive' : 'bg-success'}`} />
-          <p className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider mb-2">Tempo estimado</p>
+          <p className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider mb-2">
+            {exibirTempoRestante ? "Tempo restante para a meta" : "Tempo estimado"}
+          </p>
           <div className="flex items-end gap-1">
             <p className={`font-display text-5xl sm:text-6xl lg:text-7xl num tracking-tight ${!atingiuMeta || foraDoPrazo ? 'text-destructive' : 'text-success'}`}>
-              {mesesEstimados !== null ? `${mesesEstimados}` : "—"}
+              {mesesExibidosCard !== null ? `${mesesExibidosCard}` : "—"}
             </p>
-            {mesesEstimados !== null && (
+            {mesesExibidosCard !== null && (
               <span className="text-sm font-medium text-muted-foreground pb-2 sm:pb-3">
-                {mesesEstimados === 1 ? "mês" : "meses"}
+                {mesesExibidosCard === 1 ? "mês" : "meses"}
               </span>
             )}
           </div>
@@ -456,11 +473,19 @@ export default function PlanejamentoPage() {
               ) : (
                 <>
                   <p className="text-xs uppercase tracking-wider text-success font-medium mb-2">
-                    {mesesEstimados === 0 ? "Meta já atingida!" : "No prazo programado"}
+                    {mesesExibidosCard === 0 ? "Meta já atingida!" : "No prazo programado"}
                   </p>
-                  <div className="flex justify-between items-center text-xs">
-                    <span className="text-muted-foreground font-medium">Aporte programado:</span>
-                    <span className="font-semibold text-foreground">{brl(aporteTotal)}/mês</span>
+                  <div className="space-y-1.5 text-xs">
+                    {exibirTempoRestante && mesesEstimados !== null && mesesRestantes !== mesesEstimados && (
+                      <div className="flex justify-between items-center">
+                        <span className="text-muted-foreground font-medium">Prazo total do plano:</span>
+                        <span className="font-semibold text-foreground">{mesesEstimados} {mesesEstimados === 1 ? "mês" : "meses"}</span>
+                      </div>
+                    )}
+                    <div className="flex justify-between items-center">
+                      <span className="text-muted-foreground font-medium">Aporte programado:</span>
+                      <span className="font-semibold text-foreground">{brl(aporteTotal)}/mês</span>
+                    </div>
                   </div>
                   <p className="text-[10px] text-muted-foreground mt-2">
                     Projeção calculada com base na rentabilidade líquida do plano.
