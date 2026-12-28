@@ -27,49 +27,49 @@ export function FinancialSummaryCard({ summary, detalhesMensais = [] }: Financia
     : summary.totalAcumulado;
 
   return (
-    <Card className="p-6 border-border/50 rounded-xl">
-      <div className="flex items-center gap-2 mb-6">
-        <Wallet className="w-5 h-5 text-muted-foreground" />
-        <h3 className="font-display text-lg font-medium">Resumo Financeiro</h3>
+    <Card className="p-4 sm:p-5 border-border/50 rounded-xl">
+      <div className="flex items-center gap-2 mb-2">
+        <Wallet className="w-4 h-4 text-muted-foreground" />
+        <h3 className="font-display text-base font-medium">Resumo Financeiro</h3>
       </div>
 
-      <p className="mb-4 text-sm text-muted-foreground">Veja como cada entrada compõe o total acumulado.</p>
+      <p className="mb-3 text-xs text-muted-foreground">Veja como cada entrada compõe o total acumulado.</p>
 
-      <div className="space-y-1">
-        <div className="flex flex-wrap justify-between items-center gap-2 py-4 border-b border-border/40">
+      <div className="space-y-0.5 text-sm">
+        <div className="flex flex-wrap justify-between items-center gap-2 py-2.5 border-b border-border/40">
           <span className="text-muted-foreground">Valor Inicial</span>
-          <span className="font-medium"><Currency value={summary.valorJaGuardado} /></span>
+          <span className="font-medium num"><Currency value={summary.valorJaGuardado} /></span>
         </div>
         
-        <div className="flex flex-wrap justify-between items-center gap-2 py-4 border-b border-border/40">
+        <div className="flex flex-wrap justify-between items-center gap-2 py-2.5 border-b border-border/40">
           <span className="text-muted-foreground">Aportes regulares</span>
-          <span className="font-medium">+<Currency value={totalAportesRegulares} /></span>
+          <span className="font-medium num">+<Currency value={totalAportesRegulares} /></span>
         </div>
 
-        <div className="flex flex-wrap justify-between items-center gap-2 py-4 border-b border-border/40">
+        <div className="flex flex-wrap justify-between items-center gap-2 py-2.5 border-b border-border/40">
           <span className="text-muted-foreground">Aportes extras</span>
-          <span className="font-medium">+<Currency value={totalExtras} /></span>
+          <span className="font-medium num">+<Currency value={totalExtras} /></span>
         </div>
 
-        <div className="flex flex-wrap justify-between items-center gap-2 py-4 border-b border-border/40">
+        <div className="flex flex-wrap justify-between items-center gap-2 py-2.5 border-b border-border/40">
           <span className="text-muted-foreground">Rendimento Acumulado</span>
-          <span className="font-medium text-success bg-success/10 border border-success/20 px-2.5 py-1 rounded-md text-sm">
+          <span className="font-medium text-success bg-success/10 border border-success/20 px-2 py-0.5 rounded-md text-xs num">
             +<Currency value={rendimentoAcumuladoFinal} />
           </span>
         </div>
 
         {totalRetiradoFinal > 0 ? (
-          <div className="flex flex-wrap justify-between items-center gap-2 py-4 border-b border-border/40">
+          <div className="flex flex-wrap justify-between items-center gap-2 py-2.5 border-b border-border/40">
             <span className="text-muted-foreground">Total Retirado</span>
-            <span className="font-medium text-destructive bg-destructive/10 border border-destructive/20 px-2.5 py-1 rounded-md text-sm">
+            <span className="font-medium text-destructive bg-destructive/10 border border-destructive/20 px-2 py-0.5 rounded-md text-xs num">
               -<Currency value={totalRetiradoFinal} />
             </span>
           </div>
         ) : null}
 
-        <div className="flex flex-wrap justify-between items-center gap-2 pt-5">
+        <div className="flex flex-wrap justify-between items-center gap-2 pt-3">
           <span className="text-muted-foreground font-medium">Total acumulado</span>
-          <span className="text-xl md:text-2xl font-display font-medium text-primary">
+          <span className="text-lg md:text-xl font-display font-semibold text-primary num">
             <Currency value={totalAcumuladoFinal} />
           </span>
         </div>

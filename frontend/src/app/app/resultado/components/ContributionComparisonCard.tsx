@@ -2,7 +2,7 @@
 
 import { Card } from "@/components/ui/card";
 import { Currency } from "@/components/ui/Currency";
-import { ArrowDownRight, ArrowUpRight, CheckCircle2, CircleDollarSign, Equal, Target, Users } from "lucide-react";
+import { ArrowDownRight, ArrowUpRight, CheckCircle2, CircleDollarSign, Target, Users } from "lucide-react";
 
 interface ContributionComparisonCardProps {
   saldoAtual: number;
@@ -20,49 +20,40 @@ export function ContributionComparisonCard({ saldoAtual, saldoPlanejado, partici
   const diferenca = saldoAtual - saldoPlanejado;
   const acima = diferenca > 0.005;
   const abaixo = diferenca < -0.005;
-  const Icon = acima ? ArrowUpRight : abaixo ? ArrowDownRight : Equal;
-  const cor = acima ? "text-success" : abaixo ? "text-destructive" : "text-muted-foreground";
-  const percentualPlanejado = saldoPlanejado > 0 ? Math.max(0, Math.min(100, (saldoAtual / saldoPlanejado) * 100)) : 100;
-  const percentualExibido = Math.round(percentualPlanejado);
 
   return (
-    <Card className="overflow-hidden rounded-2xl border-border/60 shadow-soft">
-      <div className="p-5 sm:p-6">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-          <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-accent/10 text-accent"><Target className="h-5 w-5" /></div>
+    <Card className="overflow-hidden rounded-xl border-border/60 shadow-soft">
+      <div className="p-4 sm:p-5">
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-center gap-2.5">
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-accent/10 text-accent"><Target className="h-4 w-4" /></div>
             <div>
-              <h3 className="font-display text-lg font-semibold">Seu saldo x planejamento</h3>
-              <p className="text-xs text-muted-foreground">Acompanhe sua evolução até hoje</p>
+              <h3 className="font-display text-base font-semibold">Seu saldo x planejamento</h3>
+              <p className="text-xs text-muted-foreground">Evolução acumulada até hoje</p>
             </div>
           </div>
-          <span className={`inline-flex w-fit items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold ${acima ? "bg-success/10 text-success" : abaixo ? "bg-destructive/10 text-destructive" : "bg-secondary text-muted-foreground"}`}>
+          <span className={`inline-flex w-fit items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold ${acima ? "bg-success/10 text-success" : abaixo ? "bg-destructive/10 text-destructive" : "bg-secondary text-muted-foreground"}`}>
             {acima ? <ArrowUpRight className="h-3.5 w-3.5" /> : abaixo ? <ArrowDownRight className="h-3.5 w-3.5" /> : <CheckCircle2 className="h-3.5 w-3.5" />}
             {acima ? "Adiantado" : abaixo ? "Abaixo do plano" : "No plano"}
           </span>
         </div>
 
-        <p className="mt-5 text-sm leading-relaxed text-muted-foreground">Compare o saldo atual com o que você teria hoje se tivesse seguido exatamente os aportes mensais planejados.</p>
-
-        <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <div className="rounded-xl border border-accent/15 bg-accent/5 p-4">
-            <div className="mb-3 flex items-center justify-between"><p className="text-xs font-medium text-muted-foreground">Saldo atual</p><CircleDollarSign className="h-4 w-4 text-accent" /></div>
-            <p className="font-display text-2xl font-semibold tracking-tight"><Currency value={saldoAtual} /></p>
+        <div className="mt-3.5 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+          <div className="rounded-lg border border-accent/15 bg-accent/5 p-3">
+            <div className="mb-1 flex items-center justify-between"><p className="text-xs font-medium text-muted-foreground">Saldo atual</p><CircleDollarSign className="h-3.5 w-3.5 text-accent" /></div>
+            <p className="font-display text-xl font-semibold tracking-tight num"><Currency value={saldoAtual} /></p>
           </div>
-          <div className="rounded-xl border border-border/60 bg-secondary/30 p-4">
-            <div className="mb-3 flex items-center justify-between"><p className="text-xs font-medium text-muted-foreground">Saldo planejado</p><Target className="h-4 w-4 text-muted-foreground" /></div>
-            <p className="font-display text-2xl font-semibold tracking-tight"><Currency value={saldoPlanejado} /></p>
+          <div className="rounded-lg border border-border/60 bg-secondary/30 p-3">
+            <div className="mb-1 flex items-center justify-between"><p className="text-xs font-medium text-muted-foreground">Saldo planejado</p><Target className="h-3.5 w-3.5 text-muted-foreground" /></div>
+            <p className="font-display text-xl font-semibold tracking-tight num"><Currency value={saldoPlanejado} /></p>
           </div>
         </div>
 
         {participantes.length > 0 && (
-          <div className="mt-5 rounded-xl border border-border/60">
-            <div className="flex items-center gap-2 border-b border-border/50 px-4 py-3">
+          <div className="mt-3.5 rounded-xl border border-border/60">
+            <div className="flex items-center gap-2 border-b border-border/50 px-3.5 py-2.5">
               <Users className="h-4 w-4 text-accent" />
-              <div>
-                <h4 className="text-sm font-semibold">Detalhamento por pessoa</h4>
-                <p className="text-xs text-muted-foreground">Saldo atual comparado ao planejado até hoje.</p>
-              </div>
+              <h4 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Detalhamento por pessoa</h4>
             </div>
             <div className="divide-y divide-border/40">
               {participantes.map((participante) => {
@@ -77,11 +68,11 @@ export function ContributionComparisonCard({ saldoAtual, saldoPlanejado, partici
                     ? Math.min(100, Math.max(0, (participante.saldoAtual / participante.saldoPlanejado) * 100))
                     : 100;
                 return (
-                  <div key={participante.id} className="px-4 py-3.5 space-y-2.5">
+                  <div key={participante.id} className="px-3.5 py-2.5 space-y-1.5">
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0">
                         <p className="truncate text-sm font-semibold">{participante.nome}</p>
-                        <p className="mt-0.5 text-xs text-muted-foreground">
+                        <p className="text-xs text-muted-foreground">
                           Planejado até hoje: <span className="font-medium text-foreground">{formatCurrency(participante.saldoPlanejado)}</span>
                         </p>
                       </div>

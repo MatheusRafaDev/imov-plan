@@ -21,13 +21,13 @@ export function ParticipantsCard({
   if (!participantes || participantes.length === 0) return null;
 
   return (
-    <Card className="p-6 border-border/50 rounded-xl">
-      <div className="flex items-center gap-2 mb-6">
-        <User className="w-5 h-5 text-muted-foreground" />
-        <h3 className="font-display text-lg font-medium">Divisão por Participante</h3>
+    <Card className="p-4 sm:p-5 border-border/50 rounded-xl">
+      <div className="flex items-center gap-2 mb-3.5">
+        <User className="w-4 h-4 text-muted-foreground" />
+        <h3 className="font-display text-base font-medium">Divisão por Participante</h3>
       </div>
 
-      <div className="space-y-6">
+      <div className="space-y-4">
         {participantes.map((p) => {
           const metaIndividual = Number(metasPorPessoa[p.participanteId] || 0);
           const saldoHoje = Number(saldosAtuaisPorPessoa[p.participanteId] ?? 0);
@@ -36,33 +36,33 @@ export function ParticipantsCard({
           const percHoje = metaIndividual > 0 ? Math.min(100, Math.max(0, (saldoHoje / metaIndividual) * 100)) : 0;
           const diffMetaFinal = metaIndividual > 0 ? p.saldoFinal - metaIndividual : 0;
           return (
-          <div key={p.participanteId} className="flex flex-col gap-2">
+          <div key={p.participanteId} className="flex flex-col gap-1.5">
             <div className="flex flex-wrap justify-between items-end gap-2">
               <div>
-                <p className="font-medium">{p.nome}</p>
+                <p className="text-sm font-semibold">{p.nome}</p>
                 <p className="text-xs text-muted-foreground">
                   Projeção final: <Currency value={p.saldoFinal} /> (<Percentage value={p.percentualDoTotal} />)
                 </p>
               </div>
               <div className="text-right">
-                <p className="text-xs text-muted-foreground">Investido</p>
-                <p className="text-sm font-medium">
+                <p className="text-[11px] text-muted-foreground">Investido</p>
+                <p className="text-xs font-medium num">
                   <Currency value={p.aportadoTotal + p.valorInicial} />
                 </p>
               </div>
               <div className="text-right">
-                <p className="text-xs text-muted-foreground">Rendimento</p>
-                <p className="text-sm font-medium text-success">
+                <p className="text-[11px] text-muted-foreground">Rendimento</p>
+                <p className="text-xs font-medium text-success num">
                   +<Currency value={p.rendimentoTotal} />
                 </p>
               </div>
             </div>
             <ProgressBar value={p.percentualDoTotal} showValue={false} height="h-1.5" />
             {metaIndividual > 0 && (
-              <div className="rounded-lg bg-secondary/35 border border-border/40 px-3 py-2 space-y-1 text-xs">
+              <div className="rounded-lg bg-secondary/35 border border-border/40 px-2.5 py-1.5 space-y-0.5 text-xs">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-muted-foreground">
-                    Meta individual: <strong className="text-foreground"><Currency value={metaIndividual} /></strong>
+                    Meta: <strong className="text-foreground"><Currency value={metaIndividual} /></strong>
                   </span>
                   <span className={diffMetaFinal >= 0 ? "text-success font-medium" : "text-destructive font-medium"}>
                     {diffMetaFinal >= 0

@@ -87,30 +87,30 @@ export function SummaryCards({ summary, progressoAtual }: SummaryCardsProps) {
         subtitle={metaCard.subtitle}
       />
 
-      <Card className="p-6 border-border/50 rounded-xl">
-        <div className="flex items-center justify-between gap-3 mb-4">
+      <Card className="p-4 sm:p-5 border-border/50 rounded-xl flex flex-col justify-between">
+        <div className="flex items-center justify-between gap-2 mb-2.5">
           <div className="flex items-center gap-2 text-muted-foreground">
             <Target className="w-4 h-4" />
-            <h3 className="font-display text-lg font-medium">Progresso atual da meta</h3>
+            <h3 className="font-display text-base font-medium">Progresso atual da meta</h3>
           </div>
-          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-semibold bg-accent/10 text-accent border border-accent/20 whitespace-nowrap">
+          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-accent/10 text-accent border border-accent/20 whitespace-nowrap">
             <CalendarDays className="w-3 h-3" />
             Hoje · {dataHoje}
           </span>
         </div>
 
-        <div className="space-y-4">
+        <div className="space-y-2.5">
           <div>
-            <p className="font-display text-2xl md:text-3xl font-semibold num leading-tight break-words text-foreground">
+            <p className="font-display text-2xl font-semibold num leading-tight break-words text-foreground">
               {formatCurrency(valorProgresso)}
             </p>
-            <p className="mt-1 text-xs text-muted-foreground">
+            <p className="mt-0.5 text-xs text-muted-foreground">
               de {formatCurrency(summary.totalNecessario)}
             </p>
           </div>
 
           <div
-            className="relative h-2.5 w-full bg-secondary rounded-full overflow-hidden"
+            className="relative h-2 w-full bg-secondary rounded-full overflow-hidden"
             role="progressbar"
             aria-label="Progresso atual da meta"
             aria-valuemin={0}
@@ -132,10 +132,10 @@ export function SummaryCards({ summary, progressoAtual }: SummaryCardsProps) {
         </div>
       </Card>
 
-      <Card className="p-6 border-border/50 rounded-xl flex flex-col justify-between">
-        <div className="flex items-center gap-2 mb-3">
-          <TrendingUp className="w-5 h-5 text-accent" />
-          <h3 className="font-display text-lg font-medium">Quanto ainda falta</h3>
+      <Card className="p-4 sm:p-5 border-border/50 rounded-xl flex flex-col justify-between">
+        <div className="flex items-center gap-2 mb-2.5">
+          <TrendingUp className="w-4 h-4 text-accent" />
+          <h3 className="font-display text-base font-medium">Quanto ainda falta</h3>
         </div>
 
         {(() => {
@@ -149,18 +149,18 @@ export function SummaryCards({ summary, progressoAtual }: SummaryCardsProps) {
           if (falta <= 0) {
             return (
               <div>
-                <p className="text-3xl font-display font-medium text-success">Meta atingida!</p>
-                <p className="text-sm text-muted-foreground mt-1">Você já alcançou o valor necessário.</p>
+                <p className="text-2xl font-display font-medium text-success">Meta atingida!</p>
+                <p className="text-xs text-muted-foreground mt-1">Você já alcançou o valor necessário.</p>
               </div>
             );
           }
 
           return (
             <div>
-              <p className="text-3xl font-display font-medium text-foreground num">
+              <p className="text-2xl font-display font-semibold text-foreground num">
                 <Currency value={falta} />
               </p>
-              <p className="text-sm text-muted-foreground mt-1">
+              <p className="text-xs text-muted-foreground mt-1">
                 {mesesRestantes !== null
                   ? mesesRestantes === 0
                     ? "Menos de 1 mês restante"
