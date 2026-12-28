@@ -235,12 +235,18 @@ export function usePlanLogic() {
     return await saveDraftCore(normalizedPatch);
   };
 
+  const tipoInvestimentoEfetivo =
+    state.objetivo?.tipoInvestimento ||
+    simulacaoData?.tipoInvestimento ||
+    state.pessoas[0]?.tipoInvestimento ||
+    "cdb_100";
+
   const { progressoAtual, progressoAtualPorPessoa } = useMemo(() => {
     const saldoAtual = calcularSaldoAtual({
       result: simulacaoData ?? null,
       pessoas: state.pessoas,
       extras: state.aportesExtras,
-      tipoInvestimento: state.objetivo?.tipoInvestimento ?? "cdb_100",
+      tipoInvestimento: tipoInvestimentoEfetivo,
       mesesConcluidos: state.mesesConcluidos,
       hoje: getBrasiliaToday(),
       diaAportePadrao: state.diaDoAporte,
@@ -251,14 +257,14 @@ export function usePlanLogic() {
       progressoAtual: saldoAtual.saldoTotal,
       progressoAtualPorPessoa: saldoAtual.saldoPorPessoa,
     };
-  }, [state.objetivo, state.pessoas, state.mesesConcluidos, state.aportesExtras, state.diasDoAportePorMes, state.diaDoAporte, simulacaoData]);
+  }, [state.objetivo, state.pessoas, state.mesesConcluidos, state.aportesExtras, state.diasDoAportePorMes, state.diaDoAporte, simulacaoData, tipoInvestimentoEfetivo]);
 
   const { saldoPlanejadoAtual, saldoPlanejadoAtualPorPessoa } = useMemo(() => {
     const saldoPlanejado = calcularSaldoPlanejadoAtual({
       result: simulacaoData ?? null,
       pessoas: state.pessoas,
       extras: state.aportesExtras,
-      tipoInvestimento: state.objetivo?.tipoInvestimento ?? "cdb_100",
+      tipoInvestimento: tipoInvestimentoEfetivo,
       hoje: getBrasiliaToday(),
       diaAportePadrao: state.diaDoAporte,
       diasDoAportePorMes: state.diasDoAportePorMes,
@@ -267,7 +273,7 @@ export function usePlanLogic() {
       saldoPlanejadoAtual: saldoPlanejado.saldoTotal,
       saldoPlanejadoAtualPorPessoa: saldoPlanejado.saldoPorPessoa,
     };
-  }, [state.objetivo, state.pessoas, state.aportesExtras, state.diasDoAportePorMes, state.diaDoAporte, simulacaoData]);
+  }, [state.objetivo, state.pessoas, state.aportesExtras, state.diasDoAportePorMes, state.diaDoAporte, simulacaoData, tipoInvestimentoEfetivo]);
 
   return {
     ...state,

@@ -51,8 +51,8 @@ export default function ResultadoPage() {
   } = usePlanLogic();
 
   const saldoAtualExibido = useMemo(() => {
-    const fromBackend = backendData ? extractSaldoAtual(backendData) : 0;
-    return fromBackend > 0 ? fromBackend : progressoAtual;
+    if (progressoAtual > 0) return progressoAtual;
+    return backendData ? extractSaldoAtual(backendData) : 0;
   }, [backendData, progressoAtual]);
 
   const router = useRouter();

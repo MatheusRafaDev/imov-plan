@@ -4,7 +4,7 @@ import React from "react";
 import { SimulacaoSummary } from "@/types/simulacao";
 import { StatCard } from "@/components/ui/StatCard";
 import { Card } from "@/components/ui/card";
-import { CalendarCheck, CalendarDays, Clock, Target, Wallet } from "lucide-react";
+import { CalendarCheck, CalendarDays, Clock, Target, TrendingUp } from "lucide-react";
 import { formatDate, formatCurrency } from "@/utils/formatters";
 import { Currency } from "@/components/ui/Currency";
 import { getBrasiliaToday } from "@/utils/dates";
@@ -139,11 +139,11 @@ export function SummaryCards({ summary, progressoAtual }: SummaryCardsProps) {
         </div>
 
         {(() => {
-          const falta = Math.max(0, summary.totalNecessario - valorAtual);
-          const hoje = new Date();
+          const falta = Math.max(0, summary.totalNecessario - valorProgresso);
+          const hojeBr = getBrasiliaToday();
           const dataAlvo = summary.dataPrevistaAlvo ? new Date(summary.dataPrevistaAlvo) : null;
           const mesesRestantes = dataAlvo
-            ? Math.max(0, (dataAlvo.getUTCFullYear() - hoje.getFullYear()) * 12 + (dataAlvo.getUTCMonth() - hoje.getMonth()))
+            ? Math.max(0, (dataAlvo.getUTCFullYear() - hojeBr.ano) * 12 + (dataAlvo.getUTCMonth() - (hojeBr.mes - 1)))
             : null;
 
           if (falta <= 0) {
