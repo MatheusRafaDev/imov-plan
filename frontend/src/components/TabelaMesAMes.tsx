@@ -1,28 +1,29 @@
 "use client";
 
 import { useMemo, useState, useEffect, useRef, useCallback } from "react";
-import { createPortal } from "react-dom";
 import React from "react";
 import dynamic from "next/dynamic";
 import { usePlanLogic } from "@/hooks/usePlanLogic";
 import { usePlanStore } from "@/store/usePlanStore";
 import { brl, formatBrlCompact } from "@/lib/finance";
 import { getBrasiliaToday } from "@/utils/dates";
-import { Check, Loader2, Trash2, AlertTriangle, X, CalendarDays, ChevronDown, ChevronLeft, ChevronRight, ChevronUp } from "lucide-react";
+import { Check, CalendarDays, ChevronLeft, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
 import { RowActions } from "./TabelaMesAMes/RowActions";
 import { ExtrasCell } from "./TabelaMesAMes/ExtrasCell";
+import {
+  BreakdownDetails,
+  BreakdownToggle,
+  ModalLoadingFallback,
+  Td,
+  Th,
+  type BreakdownType,
+  type ExpandedBreakdown,
+} from "./TabelaMesAMes/BreakdownWidgets";
+import { ConfirmDeleteExtraModal } from "./TabelaMesAMes/ConfirmDeleteExtraModal";
 import type { ModalTab } from "./TabelaMesAMes/EditMesModal";
 import { useModalAccessibility } from "@/hooks/useModalAccessibility";
-
-const ModalLoadingFallback = () => (
-  <div className="fixed inset-0 z-[60] grid place-items-center bg-background/60 backdrop-blur-[2px] p-4 animate-modal-backdrop" role="status" aria-label="Carregando janela">
-    <div className="rounded-xl bg-card p-5 shadow-xl">
-      <Loader2 className="h-6 w-6 animate-spin text-accent" />
-    </div>
-  </div>
-);
 
 const EditMesModal = dynamic(
   () => import("./TabelaMesAMes/EditMesModal").then((module) => module.EditMesModal),
@@ -33,103 +34,6 @@ const DetalheMesDiarioModal = dynamic(
   () => import("./TabelaMesAMes/DetalheMesDiarioModal").then((module) => module.DetalheMesDiarioModal),
   { ssr: false, loading: () => <ModalLoadingFallback /> }
 );
-
-type BreakdownType = "aporte" | "acumulado";
-type ExpandedBreakdown = { mes: number; tipo: BreakdownType } | { mes: "total"; tipo: BreakdownType };
-
-function BreakdownToggle({
-  value,
-  label,
-  expanded,
-  onClick,
-  className = "",
-}: {
-  value: number;
-  label: string;
-  expanded: boolean;
-  onClick: (event: React.MouseEvent<HTMLButtonElement>) => void;
-  className?: string;
-}) {
-  return (
-    <button
-      type="button"
-      aria-expanded={expanded}
-      aria-label={`${expanded ? "Ocultar" : "Ver"} ${label} por pessoa`}
-      title={`${expanded ? "Ocultar" : "Ver"} valor separado por pessoa`}
-      onClick={onClick}
-      className={`inline-flex items-center justify-end gap-0.5 sm:gap-1 rounded-md px-1 sm:px-1.5 py-0.5 sm:py-1 text-right font-medium text-foreground hover:bg-secondary/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50 ${className}`}
-    >
-      <span className="hidden sm:inline">{brl(value)}</span>
-      <span className="sm:hidden">{formatBrlCompact(value)}</span>
-      {expanded ? <ChevronUp className="h-3 w-3 sm:h-3.5 sm:w-3.5 shrink-0 opacity-70" /> : <ChevronDown className="h-3 w-3 sm:h-3.5 sm:w-3.5 shrink-0 opacity-70" />}
-    </button>
-  );
-}
-
-function BreakdownDetails({
-  items,
-  title,
-  onItemDoubleClick,
-}: {
-  items: { id: string; nome: string; valor: number; editado?: boolean }[];
-  title: string;
-  onItemDoubleClick?: (id: string) => void;
-}) {
-  return (
-    <div className="rounded-xl border border-border/60 bg-card p-2.5 sm:p-3 shadow-soft w-fit max-w-full">
-      <p className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">{title}</p>
-      <div className="flex flex-wrap gap-2">
-        {items.map(item => (
-          <div
-            key={item.id}
-            onDoubleClick={onItemDoubleClick ? () => onItemDoubleClick(item.id) : undefined}
-            title={onItemDoubleClick ? `Duplo clique para editar o valor de ${item.nome}` : undefined}
-            className={`inline-flex items-center gap-2 rounded-lg bg-secondary/40 hover:bg-secondary/70 border border-border/50 px-2.5 py-1.5 text-xs transition-colors ${onItemDoubleClick ? "cursor-pointer" : ""}`}
-          >
-            <span className="text-muted-foreground font-medium flex items-center gap-1">
-              <span>{item.nome}</span>
-              {item.editado && <span className="rounded bg-accent/10 px-1 py-0.5 text-[9px] font-semibold text-accent">ajustado</span>}
-              <span>:</span>
-            </span>
-            <span className="shrink-0 font-bold text-foreground num">{brl(item.valor)}</span>
-          </div>
-        ))}
-      </div>
-      {onItemDoubleClick && <p className="mt-2 text-[10px] text-muted-foreground">Dê um duplo clique em um valor para editar.</p>}
-    </div>
-  );
-}
-
-function Th({ children, right, className = "" }: { children?: React.ReactNode; right?: boolean; className?: string }) {
-  return <th className={`px-1.5 sm:px-3.5 py-2 sm:py-3 text-[11px] sm:text-xs font-medium text-muted-foreground whitespace-nowrap select-none ${right ? "text-right" : "text-left"} ${className}`}>{children}</th>;
-}
-
-function Td({ 
-  children, 
-  right, 
-  className = "", 
-  suppressHydrationWarning,
-  onDoubleClick,
-  title,
-  ...rest
-}: React.TdHTMLAttributes<HTMLTableCellElement> & { 
-  children?: React.ReactNode; 
-  right?: boolean; 
-  className?: string; 
-  suppressHydrationWarning?: boolean; 
-}) {
-  return (
-    <td 
-      suppressHydrationWarning={suppressHydrationWarning} 
-      onDoubleClick={onDoubleClick}
-      title={title}
-      className={`px-1.5 sm:px-3 py-2 sm:py-3 num text-xs sm:text-sm text-foreground whitespace-nowrap ${right ? "text-right" : "text-left"} ${className}`}
-      {...rest}
-    >
-      {children}
-    </td>
-  );
-}
 
 
 export const TabelaMesAMes = React.memo(function TabelaMesAMes({ 
@@ -1176,89 +1080,12 @@ export const TabelaMesAMes = React.memo(function TabelaMesAMes({
         );
       })()}
 
-      {/* Modal de Confirmação de Exclusão de Aporte Extra */}
-      {extraParaExcluir && typeof document !== "undefined" && createPortal(
-        <div 
-          className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-background/70 backdrop-blur-[2px] animate-modal-backdrop"
-          role="dialog"
-          aria-modal="true"
-          onMouseDown={(event) => event.target === event.currentTarget && !excluindoExtra && setExtraParaExcluir(null)}
-        >
-          <div 
-            className="relative w-full max-w-md rounded-2xl border border-border/70 bg-white dark:bg-card p-6 shadow-2xl animate-in zoom-in-95 duration-200 text-card-foreground overflow-hidden font-sans"
-          >
-            {/* Linha decorativa de topo */}
-            <div className="absolute top-0 left-0 right-0 h-1 bg-destructive" />
-
-            {/* Botão Fechar */}
-            <button
-              type="button"
-              onClick={() => !excluindoExtra && setExtraParaExcluir(null)}
-              className="absolute top-4 right-4 p-1.5 rounded-lg text-muted-foreground hover:text-foreground hover:bg-secondary/60 transition-colors"
-              title="Fechar"
-              disabled={excluindoExtra}
-            >
-              <X className="h-4 w-4" />
-            </button>
-
-            {/* Ícone e Título */}
-            <div className="flex items-start gap-4 pt-1">
-              <div className="h-12 w-12 shrink-0 rounded-2xl bg-destructive/10 border border-destructive/20 text-destructive flex items-center justify-center shadow-xs">
-                <Trash2 className="h-6 w-6" />
-              </div>
-              <div className="flex-1 min-w-0 pr-6">
-                <h3 className="font-display text-xl font-semibold text-foreground tracking-tight">
-                  {extraParaExcluir.tipo === "retirada" ? "Excluir retirada?" : "Excluir aporte extra?"}
-                </h3>
-                <p className="text-sm text-muted-foreground mt-1.5 leading-relaxed">
-                  Tem certeza que deseja excluir {extraParaExcluir.tipo === "retirada" ? "a retirada" : "o aporte"} de <strong className="text-foreground font-semibold">{brl(extraParaExcluir.valor)}</strong> ({extraParaExcluir.origem}{extraParaExcluir.pessoaNome ? ` · ${extraParaExcluir.pessoaNome}` : ""})?
-                </p>
-              </div>
-            </div>
-
-            {/* Alerta de consequência */}
-            <div className="mt-4 p-3 rounded-xl bg-destructive/5 border border-destructive/15 text-xs text-destructive/90 flex items-start gap-2.5">
-              <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5 text-destructive" />
-              <span className="leading-relaxed">
-                O saldo acumulado e as projeções do planejamento serão recalculados automaticamente.
-              </span>
-            </div>
-
-            {/* Ações */}
-            <div className="flex items-center gap-3 mt-6">
-              <Button 
-                type="button" 
-                variant="outline" 
-                className="flex-1 h-11 rounded-xl font-medium border-border/70 hover:bg-secondary/80" 
-                onClick={() => setExtraParaExcluir(null)} 
-                disabled={excluindoExtra}
-              >
-                Cancelar
-              </Button>
-              <Button 
-                type="button" 
-                variant="destructive" 
-                className="flex-1 h-11 rounded-xl font-medium shadow-sm hover:opacity-95 flex items-center justify-center gap-2" 
-                onClick={confirmarExclusaoExtra} 
-                disabled={excluindoExtra}
-              >
-                {excluindoExtra ? (
-                  <>
-                    <Loader2 className="h-4 w-4 animate-spin-smooth" />
-                    <span>Recalculando...</span>
-                  </>
-                ) : (
-                  <>
-                    <Trash2 className="h-4 w-4" />
-                    <span>Sim, excluir</span>
-                  </>
-                )}
-              </Button>
-            </div>
-          </div>
-        </div>,
-        document.body
-      )}
+      <ConfirmDeleteExtraModal
+        extra={extraParaExcluir}
+        excluindo={excluindoExtra}
+        onCancel={() => setExtraParaExcluir(null)}
+        onConfirm={confirmarExclusaoExtra}
+      />
     </div>
   );
 });

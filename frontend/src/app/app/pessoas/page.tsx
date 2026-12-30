@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState, useRef } from "react";
-import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import { usePlanLogic } from "@/hooks/usePlanLogic";
 import { usePlanStore } from "@/store/usePlanStore";
@@ -14,6 +13,7 @@ import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { MoneyInput } from "@/components/MoneyInput";
 import { useModalAccessibility } from "@/hooks/useModalAccessibility";
+import { ConfirmRemovePessoaModal } from "./components/ConfirmRemovePessoaModal";
 
 const generateObjectId = () => {
   if (typeof crypto !== "undefined" && typeof crypto.getRandomValues === "function") {
@@ -26,7 +26,7 @@ const generateObjectId = () => {
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { brl } from "@/lib/finance";
-import { Plus, Trash2, ArrowRight, X, TrendingUp, AlertTriangle, ChevronDown, Users, Coins, Sparkles, CalendarDays, Target } from "lucide-react";
+import { Plus, Trash2, ArrowRight, TrendingUp, ChevronDown, Users, Coins, Sparkles, CalendarDays, Target, X } from "lucide-react";
 import { PessoasPageSkeleton } from "@/components/Skeleton";
 
 const calcularGastos = (p: { usar_gastos_detalhados?: boolean; gastos_detalhados?: GastoDetalhado[]; gastos_mensais?: number | "" }) => {
@@ -632,76 +632,12 @@ export default function PessoasPage() {
         </Button>
       </Card>
 
-      {pessoaParaRemover && typeof document !== "undefined" && createPortal(
-        <div 
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in duration-200"
-          role="dialog"
-          aria-modal="true"
-          onMouseDown={(event) => event.target === event.currentTarget && setPessoaParaRemover(null)}
-        >
-          <div 
-            className="relative w-full max-w-md rounded-2xl border border-border/70 bg-white dark:bg-card p-6 shadow-2xl animate-in zoom-in-95 duration-200 text-card-foreground overflow-hidden"
-          >
-            {/* Linha decorativa de topo */}
-            <div className="absolute top-0 left-0 right-0 h-1 bg-destructive" />
-
-            {/* Botão Fechar */}
-            <button
-              type="button"
-              onClick={() => setPessoaParaRemover(null)}
-              className="absolute top-4 right-4 p-1.5 rounded-lg text-muted-foreground hover:text-foreground hover:bg-secondary/60 transition-colors"
-              title="Fechar"
-            >
-              <X className="h-4 w-4" />
-            </button>
-
-            {/* Ícone e Título */}
-            <div className="flex items-start gap-4 pt-1">
-              <div className="h-12 w-12 shrink-0 rounded-2xl bg-destructive/10 border border-destructive/20 text-destructive flex items-center justify-center shadow-xs">
-                <Trash2 className="h-6 w-6" />
-              </div>
-              <div className="flex-1 min-w-0 pr-6">
-                <h3 className="font-display text-xl font-semibold text-foreground tracking-tight">
-                  Remover participante?
-                </h3>
-                <p className="text-sm text-muted-foreground mt-1.5 leading-relaxed">
-                  Tem certeza que deseja remover <strong className="text-foreground font-semibold">{pessoas.find(p => p.id === pessoaParaRemover)?.nome || "este participante"}</strong> do planejamento?
-                </p>
-              </div>
-            </div>
-
-            {/* Alerta de consequência */}
-            <div className="mt-4 p-3 rounded-xl bg-destructive/5 border border-destructive/15 text-xs text-destructive/90 flex items-start gap-2.5">
-              <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5 text-destructive" />
-              <span className="leading-relaxed">
-                As rendas e aportes deste participante deixarão de compor os cálculos da entrada e do prazo do imóvel.
-              </span>
-            </div>
-
-            {/* Ações */}
-            <div className="flex items-center gap-3 mt-6">
-              <Button 
-                type="button" 
-                variant="outline" 
-                className="flex-1 h-11 rounded-xl font-medium border-border/70 hover:bg-secondary/80" 
-                onClick={() => setPessoaParaRemover(null)}
-              >
-                Cancelar
-              </Button>
-              <Button 
-                type="button" 
-                variant="destructive" 
-                className="flex-1 h-11 rounded-xl font-medium shadow-sm hover:opacity-95 flex items-center justify-center gap-2" 
-                onClick={efetivarRemocao}
-              >
-                <Trash2 className="h-4 w-4" />
-                <span>Sim, remover</span>
-              </Button>
-            </div>
-          </div>
-        </div>,
-        document.body
-      )}
+      <ConfirmRemovePessoaModal
+        isOpen={Boolean(pessoaParaRemover)}
+        nomePessoa={pessoas.find((p) => p.id === pessoaParaRemover)?.nome || "este participante"}
+        onCancel={() => setPessoaParaRemover(null)}
+        onConfirm={efetivarRemocao}
+      />
     </div>
   );
 }
