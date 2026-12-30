@@ -12,6 +12,8 @@ import { Label } from "@/components/ui/label";
 import { Card } from "@/components/ui/card";
 import { toast } from "sonner";
 import { useModalAccessibility } from "@/hooks/useModalAccessibility";
+import { ExportPlanDropdown } from "@/components/ExportPlanDropdown";
+import { usePlanLogic } from "@/hooks/usePlanLogic";
 import {
   User,
   Mail,
@@ -30,6 +32,9 @@ import {
 
 export default function PerfilPage() {
   const { user, updateUser, deleteAccount, forgotPassword, logout } = useAuth();
+  const planLogic = usePlanLogic();
+  const hasSimulacaoParaExportar = Boolean(planLogic.backendData?.detalhesMensais?.length);
+  const nomePlanoAtivo = planLogic.objetivo?.nomePlano?.trim() || "";
   const [saving, setSaving] = useState(false);
   const [loadingProfile, setLoadingProfile] = useState(!user);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
@@ -323,26 +328,50 @@ export default function PerfilPage() {
             )}
           </Card>
 
-          {/* Exportar Dados */}
-          <Card className="border-border/60 bg-white dark:bg-card p-6 shadow-soft flex flex-col justify-between">
-            <div className="mb-4">
+          {/* Exportar Planilhas e Dados */}
+          <Card className="border-border/60 bg-white dark:bg-card p-6 shadow-soft flex flex-col justify-between gap-3">
+            <div>
               <h3 className="text-sm font-semibold text-foreground flex items-center gap-2 mb-1">
-                <Download className="h-4 w-4 text-accent" /> Exportar Dados
+                <Download className="h-4 w-4 text-accent" /> Exportar Planilhas e Dados
               </h3>
               <p className="text-xs text-muted-foreground">
-                Baixe uma cópia em JSON com todos os seus planejamentos e dados da conta.
+                Baixe a planilha do plano ativo (Excel ou CSV) ou uma cópia em JSON com todos os dados da conta.
               </p>
+              {nomePlanoAtivo && (
+                <p className="mt-1.5 text-[11px] font-medium text-foreground/80">
+                  Plano ativo: <span className="text-accent">{nomePlanoAtivo}</span>
+                </p>
+              )}
             </div>
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => void handleExportarDados()}
-              disabled={isExporting}
-              className="w-full border-border/70 hover:bg-secondary/60 font-medium shadow-sm gap-2 transition-all"
-            >
-              <Download className={`h-4 w-4 ${isExporting ? "animate-pulse" : ""}`} />
-              <span>{isExporting ? "Exportando..." : "Exportar dados"}</span>
-            </Button>
+
+            <div className="space-y-2">
+              <ExportPlanDropdown
+                objetivo={planLogic.objetivo}
+                pessoas={planLogic.pessoas}
+                backendData={planLogic.backendData}
+                cenario={planLogic.cenario}
+                aportesExtras={planLogic.aportesExtras}
+                label="Baixar planilha (Excel / CSV)"
+                size="default"
+                align="left"
+                className="w-full justify-center"
+              />
+              {!hasSimulacaoParaExportar && !planLogic.isDraftLoading && !planLogic.calculating && (
+                <p className="text-[11px] text-muted-foreground leading-snug">
+                  Calcule um plano na etapa de Planejamento ou Resultado para liberar a exportação em planilha.
+                </p>
+              )}
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => void handleExportarDados()}
+                disabled={isExporting}
+                className="w-full border-border/70 hover:bg-secondary/60 font-medium shadow-sm gap-2 transition-all"
+              >
+                <Download className={`h-4 w-4 ${isExporting ? "animate-pulse" : ""}`} />
+                <span>{isExporting ? "Exportando..." : "Exportar backup (JSON)"}</span>
+              </Button>
+            </div>
           </Card>
 
           {/* Sessão / Sair da Conta */}

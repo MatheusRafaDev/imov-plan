@@ -13,7 +13,6 @@ import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
 import { RowActions } from "./TabelaMesAMes/RowActions";
 import { ExtrasCell } from "./TabelaMesAMes/ExtrasCell";
-import { ExportPlanDropdown } from "@/components/ExportPlanDropdown";
 import type { ModalTab } from "./TabelaMesAMes/EditMesModal";
 import { useModalAccessibility } from "@/hooks/useModalAccessibility";
 
@@ -662,43 +661,34 @@ export const TabelaMesAMes = React.memo(function TabelaMesAMes({
             </span>
           </div>
 
-          <div className="flex items-center gap-2.5 self-start sm:self-auto shrink-0">
-            {/* Controles rápidos de rolagem horizontal */}
-            {(canScrollLeft || canScrollRight) && (
-              <div className="flex items-center gap-1 bg-secondary/40 border border-border/70 rounded-xl p-0.5 shadow-xs">
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => scrollTable("left")}
-                  disabled={!canScrollLeft}
-                  className="h-7 w-7 p-0 rounded-lg text-muted-foreground hover:text-foreground disabled:opacity-25 disabled:pointer-events-none cursor-pointer"
-                  title="Rolar para a esquerda"
-                  aria-label="Rolar para a esquerda"
-                >
-                  <ChevronLeft className="h-4 w-4" />
-                </Button>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => scrollTable("right")}
-                  disabled={!canScrollRight}
-                  className="h-7 w-7 p-0 rounded-lg text-muted-foreground hover:text-foreground disabled:opacity-25 disabled:pointer-events-none cursor-pointer"
-                  title="Rolar para a direita"
-                  aria-label="Rolar para a direita"
-                >
-                  <ChevronRight className="h-4 w-4" />
-                </Button>
-              </div>
-            )}
-
-            <ExportPlanDropdown
-              showFinancials={showFinancials}
-              label="Exportar"
-              size="sm"
-            />
-          </div>
+          {(canScrollLeft || canScrollRight) && (
+            <div className="flex items-center gap-1 bg-secondary/40 border border-border/70 rounded-xl p-0.5 shadow-xs self-start sm:self-auto shrink-0">
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => scrollTable("left")}
+                disabled={!canScrollLeft}
+                className="h-7 w-7 p-0 rounded-lg text-muted-foreground hover:text-foreground disabled:opacity-25 disabled:pointer-events-none cursor-pointer"
+                title="Rolar para a esquerda"
+                aria-label="Rolar para a esquerda"
+              >
+                <ChevronLeft className="h-4 w-4" />
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => scrollTable("right")}
+                disabled={!canScrollRight}
+                className="h-7 w-7 p-0 rounded-lg text-muted-foreground hover:text-foreground disabled:opacity-25 disabled:pointer-events-none cursor-pointer"
+                title="Rolar para a direita"
+                aria-label="Rolar para a direita"
+              >
+                <ChevronRight className="h-4 w-4" />
+              </Button>
+            </div>
+          )}
         </div>
 
         {/* Scroll container com min-w-0 e max-w-full para disparar o overflow-x corretamente */}

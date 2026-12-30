@@ -14,7 +14,6 @@ import { ResultadoPageSkeleton } from "@/components/Skeleton";
 import { SummaryCards } from "./components/SummaryCards";
 import { ParticipantsCard } from "./components/ParticipantsCard";
 import { FinancialSummaryCard } from "./components/FinancialSummaryCard";
-import { ExportPlanDropdown } from "@/components/ExportPlanDropdown";
 
 import { 
   extractSimulacaoSummary, 
@@ -122,24 +121,19 @@ export default function ResultadoPage() {
   return (
     <div className="max-w-screen-2xl w-full mx-auto space-y-6 min-w-0 max-w-full">
       {/* Header */}
-      <div className="relative z-20 flex flex-col sm:flex-row sm:items-center justify-between gap-4 animate-fade-in-up" style={{ animationDelay: "0ms" }}>
-        <div>
-          <p className="text-[10px] uppercase tracking-widest text-orange-500 font-medium mb-1">
-            Etapa {currentStep > 0 ? currentStep : 4} de {totalSteps}
-          </p>
-          <h1 className="font-display text-3xl md:text-4xl mb-1 font-normal text-foreground tracking-tight">
-            Seu plano em números
-          </h1>
-          <p className="text-muted-foreground text-sm">
-            O resultado de tudo o que você preencheu nas etapas anteriores.
-          </p>
-          <p className="text-muted-foreground text-xs mt-2">
-            Simplificação de IR: a alíquota regressiva correspondente ao tempo desde o início do plano é aplicada ao rendimento mensal inteiro, sem controle de lotes individuais.
-          </p>
-        </div>
-        <div className="shrink-0 flex items-center">
-          <ExportPlanDropdown label="Baixar Planilha" size="default" />
-        </div>
+      <div className="relative z-20 animate-fade-in-up" style={{ animationDelay: "0ms" }}>
+        <p className="text-[10px] uppercase tracking-widest text-orange-500 font-medium mb-1">
+          Etapa {currentStep > 0 ? currentStep : 4} de {totalSteps}
+        </p>
+        <h1 className="font-display text-3xl md:text-4xl mb-1 font-normal text-foreground tracking-tight">
+          Seu plano em números
+        </h1>
+        <p className="text-muted-foreground text-sm">
+          O resultado de tudo o que você preencheu nas etapas anteriores.
+        </p>
+        <p className="text-muted-foreground text-xs mt-2">
+          Simplificação de IR: a alíquota regressiva correspondente ao tempo desde o início do plano é aplicada ao rendimento mensal inteiro, sem controle de lotes individuais.
+        </p>
       </div>
 
       {calculating && (
@@ -150,7 +144,13 @@ export default function ResultadoPage() {
 
       {/* Summary Cards */}
       <div className="animate-fade-in-up w-full min-w-0" style={{ animationDelay: "100ms" }}>
-        <SummaryCards summary={summary} progressoAtual={saldoAtualExibido} />
+        <SummaryCards
+          summary={summary}
+          progressoAtual={saldoAtualExibido}
+          aporteMensalTotal={backendData.aporteMensalTotal}
+          detalhesMensais={backendData.detalhesMensais}
+          mesesConcluidos={mesesConcluidos}
+        />
       </div>
 
       {/* Investment Chart */}

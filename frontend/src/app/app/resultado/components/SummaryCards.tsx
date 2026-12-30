@@ -1,7 +1,7 @@
 "use client";
 
 import React from "react";
-import { SimulacaoSummary } from "@/types/simulacao";
+import { BackendDetalheMensal, SimulacaoSummary } from "@/types/simulacao";
 import { StatCard } from "@/components/ui/StatCard";
 import { Card } from "@/components/ui/card";
 import { CalendarCheck, CalendarDays, Clock, Target, TrendingUp } from "lucide-react";
@@ -12,6 +12,9 @@ import { getBrasiliaToday } from "@/utils/dates";
 interface SummaryCardsProps {
   summary: SimulacaoSummary | null;
   progressoAtual: number;
+  aporteMensalTotal?: number;
+  detalhesMensais?: BackendDetalheMensal[];
+  mesesConcluidos?: number[];
 }
 
 /**
@@ -61,7 +64,13 @@ function resolveMetaCard(summary: SimulacaoSummary): {
   };
 }
 
-export function SummaryCards({ summary, progressoAtual }: SummaryCardsProps) {
+export function SummaryCards({
+  summary,
+  progressoAtual,
+  aporteMensalTotal = 0,
+  detalhesMensais = [],
+  mesesConcluidos = [],
+}: SummaryCardsProps) {
   if (!summary) return null;
 
   const metaCard = resolveMetaCard(summary);
@@ -133,42 +142,111 @@ export function SummaryCards({ summary, progressoAtual }: SummaryCardsProps) {
         </div>
       </Card>
 
-      <Card className="p-4 sm:p-5 border-border/50 rounded-xl flex flex-col justify-center transition-all duration-300 hover:-translate-y-0.5 hover:shadow-md">
-        <div className="flex items-center gap-1.5 text-[10px] uppercase tracking-widest font-medium text-muted-foreground mb-2">
-          <TrendingUp className="w-3.5 h-3.5 text-accent" />
-          <span>Quanto ainda falta</span>
-        </div>
-
+      <Card className="p-4 sm:p-5 border-border/50 rounded-xl flex flex-col justify-between transition-all duration-300 hover:-translate-y-0.5 hover:shadow-md">
         {(() => {
           const falta = Math.max(0, summary.totalNecessario - valorProgresso);
+          const excedente = Math.max(0, valorProgresso - summary.totalNecessario);
+          const percentualRestante = summary.totalNecessario > 0
+            ? Math.max(0, Math.min(100, (falta / summary.totalNecessario) * 100))
+            : 0;
           const hojeBr = getBrasiliaToday();
           const dataAlvo = summary.dataPrevistaAlvo ? new Date(summary.dataPrevistaAlvo) : null;
           const mesesRestantes = dataAlvo
             ? Math.max(0, (dataAlvo.getUTCFullYear() - hojeBr.ano) * 12 + (dataAlvo.getUTCMonth() - (hojeBr.mes - 1)))
             : null;
 
-          if (falta <= 0) {
-            return (
-              <div>
-                <p className="text-xl md:text-2xl font-display font-semibold text-success">Meta atingida!</p>
-                <p className="text-xs text-muted-foreground mt-1">Você já alcançou o valor necessário.</p>
-              </div>
-            );
-          }
+          const ultimoMesConcluido = mesesConcluidos.length > 0 ? Math.max(...mesesConcluidos) : 0;
+          const mesAtualKey = `${hojeBr.ano}-${String(hojeBr.mes).padStart(2, "0")}`;
+          const linhasFuturas = detalhesMensais.filter((row) => {
+            if (row.mes <= 0) return false;
+            if (ultimoMesConcluido > 0) return row.mes > ultimoMesConcluido;
+            const rowKey = String(row.dataReferencia || "").slice(0, 7);
+            return rowKey > mesAtualKey;
+          });
+          const aportesFuturos = linhasFuturas.reduce(
+            (acc, row) => acc + Number(row.aporteMensal || 0) + Number(row.aportesExtras || 0) - Number(row.retiradas || 0),
+            0
+          );
+          const rendimentoFuturo = linhasFuturas.reduce(
+            (acc, row) => acc + Number(row.rendimentoLiquido || 0),
+            0
+          );
+          const mediaLinearMensal = mesesRestantes && mesesRestantes > 0 ? falta / mesesRestantes : 0;
+          const aporteExibido = aporteMensalTotal > 0 ? aporteMensalTotal : 0;
 
           return (
-            <div>
-              <p className="text-xl md:text-2xl font-display font-semibold text-foreground num">
-                <Currency value={falta} />
-              </p>
-              <p className="text-xs text-muted-foreground mt-1">
-                {mesesRestantes !== null
-                  ? mesesRestantes === 0
-                    ? "Menos de 1 mês restante"
-                    : `${mesesRestantes} ${mesesRestantes === 1 ? "mês restante" : "meses restantes"}`
-                  : `para atingir ${new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(summary.totalNecessario)}`}
-              </p>
-            </div>
+            <>
+              <div className="flex items-center justify-between gap-2 mb-2">
+                <div className="flex items-center gap-1.5 text-[10px] uppercase tracking-widest font-medium text-muted-foreground">
+                  <TrendingUp className="w-3.5 h-3.5 text-accent" />
+                  <span>Quanto ainda falta</span>
+                </div>
+                <span
+                  className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold border whitespace-nowrap ${
+                    falta <= 0
+                      ? "bg-success/10 text-success border-success/20"
+                      : "bg-secondary/60 text-muted-foreground border-border/60"
+                  }`}
+                >
+                  {falta <= 0 ? "Concluído" : `${percentualRestante.toFixed(1)}% restante`}
+                </span>
+              </div>
+
+              {falta <= 0 ? (
+                <div className="space-y-1">
+                  <p className="text-xl md:text-2xl font-display font-semibold text-success">Meta atingida!</p>
+                  <p className="text-xs text-muted-foreground">
+                    {excedente > 0.005
+                      ? <>Você superou a meta em <strong className="text-success num"><Currency value={excedente} /></strong>.</>
+                      : "Você já alcançou o valor necessário."}
+                  </p>
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  <div className="flex flex-wrap items-baseline justify-between gap-2">
+                    <p className="text-xl md:text-2xl font-display font-semibold text-foreground num">
+                      <Currency value={falta} />
+                    </p>
+                    {mesesRestantes !== null && (
+                      <p className="text-xs text-muted-foreground">
+                        {mesesRestantes === 0
+                          ? "Menos de 1 mês"
+                          : `${mesesRestantes} ${mesesRestantes === 1 ? "mês restante" : "meses restantes"}`}
+                      </p>
+                    )}
+                  </div>
+
+                  {(linhasFuturas.length > 0 || mediaLinearMensal > 0 || aporteExibido > 0) && (
+                    <div className="grid grid-cols-2 gap-x-3 gap-y-1 pt-2 border-t border-border/40 text-[11px]">
+                      {linhasFuturas.length > 0 ? (
+                        <>
+                          <div className="flex items-center justify-between gap-1 text-muted-foreground">
+                            <span>Aportes prev.</span>
+                            <span className="font-semibold text-foreground num"><Currency value={aportesFuturos} /></span>
+                          </div>
+                          <div className="flex items-center justify-between gap-1 text-muted-foreground">
+                            <span>Rend. est.</span>
+                            <span className="font-semibold text-success num">+<Currency value={rendimentoFuturo} /></span>
+                          </div>
+                        </>
+                      ) : null}
+                      {aporteExibido > 0 && (
+                        <div className="flex items-center justify-between gap-1 text-muted-foreground">
+                          <span>Aporte/mês</span>
+                          <span className="font-medium text-foreground num"><Currency value={aporteExibido} /></span>
+                        </div>
+                      )}
+                      {mediaLinearMensal > 0 && (
+                        <div className="flex items-center justify-between gap-1 text-muted-foreground">
+                          <span>Média s/ juros</span>
+                          <span className="font-medium text-foreground num"><Currency value={mediaLinearMensal} /></span>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
+            </>
           );
         })()}
       </Card>
