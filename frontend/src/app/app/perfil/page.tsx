@@ -317,7 +317,7 @@ export default function PerfilPage() {
                   <p className="font-medium text-foreground text-xs">Como funciona:</p>
                   <ol className="list-decimal list-inside space-y-0.5 pl-1">
                     <li>Clique no botão abaixo</li>
-                    <li>Acesse o link enviado para <span className="text-foreground font-medium break-all">{email}</span></li>
+                    <li>Acesse o link enviado para <span className="text-foreground font-medium inline-block max-w-full break-words">{email}</span></li>
                     <li>Escolha uma nova senha (mínimo 8 caracteres)</li>
                   </ol>
                 </div>

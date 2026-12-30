@@ -117,7 +117,6 @@ export function ParticipantsCard({
           const faltaHoje = temMeta ? Math.max(0, metaIndividual - saldoHoje) : 0;
           const excedenteHoje = temMeta ? Math.max(0, saldoHoje - metaIndividual) : 0;
           const percHoje = temMeta ? Math.min(100, Math.max(0, (saldoHoje / metaIndividual) * 100)) : 0;
-          const diffMetaFinal = temMeta ? p.saldoFinal - metaIndividual : 0;
 
           const barraValor = temMeta && temSaldoHoje ? percHoje : p.percentualDoTotal;
           const barraCor = temMeta && temSaldoHoje && faltaHoje <= 0 ? "bg-success" : pColor.bar;
@@ -209,24 +208,15 @@ export function ParticipantsCard({
                         Meta: <strong className="text-foreground num"><Currency value={metaIndividual} /></strong>
                         {temSaldoHoje && <span className="text-[11px]"> ({percHoje.toFixed(1)}%)</span>}
                       </span>
-                      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5">
-                        {temSaldoHoje && (
-                          <span className={faltaHoje <= 0 ? "text-success font-medium" : "text-accent font-medium"}>
-                            {faltaHoje <= 0 ? (
-                              <>Atingida (+<Currency value={excedenteHoje} />)</>
-                            ) : (
-                              <>Falta <Currency value={faltaHoje} /></>
-                            )}
-                          </span>
-                        )}
-                        <span className={diffMetaFinal >= 0 ? "text-success font-medium" : "text-destructive font-medium"}>
-                          {diffMetaFinal >= 0 ? (
-                            <>No prazo: +<Currency value={diffMetaFinal} /></>
+                      {temSaldoHoje && (
+                        <span className={faltaHoje <= 0 ? "text-success font-medium" : "text-accent font-medium"}>
+                          {faltaHoje <= 0 ? (
+                            <>Atingida (+<Currency value={excedenteHoje} />)</>
                           ) : (
-                            <>No prazo: -<Currency value={Math.abs(diffMetaFinal)} /></>
+                            <>Falta <Currency value={faltaHoje} /></>
                           )}
                         </span>
-                      </div>
+                      )}
                     </div>
                   )}
                 </div>
