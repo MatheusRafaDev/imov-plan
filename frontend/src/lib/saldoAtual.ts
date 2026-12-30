@@ -138,6 +138,7 @@ export function calcularSaldoAtual({
 
   const mesesEvolucao = (result.detalhesMensais || []).filter((row) => row.mes > 0);
   let rowMesAtual: BackendDetalheMensal | undefined;
+  let isMesCivilAtual = false;
   let aposUltimoMes = false;
 
   if (mesesEvolucao.length > 0) {
@@ -145,6 +146,7 @@ export function calcularSaldoAtual({
       const mes = parseMes(row.dataReferencia);
       return mes?.ano === hoje.ano && mes.mes === hoje.mes;
     });
+    isMesCivilAtual = Boolean(rowMesAtual);
 
     if (!rowMesAtual) {
       const primeiroMes = parseMes(mesesEvolucao[0]?.dataReferencia);
@@ -266,7 +268,11 @@ export function calcularSaldoAtual({
   if (mesesConcluidos.length > 0) {
     const ultimoMes = Math.max(...mesesConcluidos);
     const rowConcluido = (result.detalhesMensais || []).find((row) => row.mes === ultimoMes);
-    if (rowConcluido && (!rowMesAtual || ultimoMes >= rowMesAtual.mes)) {
+    const concluiuAlemDeHoje =
+      !rowMesAtual ||
+      ultimoMes > rowMesAtual.mes ||
+      (!isMesCivilAtual && ultimoMes >= rowMesAtual.mes);
+    if (rowConcluido && concluiuAlemDeHoje) {
       saldoTotal = Number(rowConcluido.totalAcumulado || 0);
       for (const [indice, pessoa] of pessoasEfetivas.entries()) {
         const participante = findParticipante(rowConcluido.participantes || [], pessoa, indice);

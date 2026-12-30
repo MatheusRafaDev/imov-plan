@@ -1128,6 +1128,25 @@ export const TabelaMesAMes = React.memo(function TabelaMesAMes({
         const saldoInicialMes = prevRow ? prevRow.saldoAcumulado : (Number(sim?.valorJaGuardado) || 0);
         const saldosIniciaisMes = prevRow?.saldoPorPessoa ?? Object.fromEntries(pessoas.map(p => [p.id, Number(p.valorInicial || 0)]));
         const rowExtras = (aportesExtras || []).filter(e => e?.data && row?.data && e.data.slice(0, 7) === row.data.slice(0, 7));
+        if (rowExtras.length === 0 && row?.data) {
+          const fallbackData = `${row.data.slice(0, 7)}-01`;
+          if (Number(row.aportesExtras || 0) > 0) {
+            rowExtras.push({
+              data: fallbackData,
+              valor: Number(row.aportesExtras || 0),
+              origem: "Aporte Extra",
+              tipo: "aporte",
+            });
+          }
+          if (Number(row.retiradas || 0) > 0) {
+            rowExtras.push({
+              data: fallbackData,
+              valor: Number(row.retiradas || 0),
+              origem: "Retirada",
+              tipo: "retirada",
+            });
+          }
+        }
         const diaAporteConfig = diasDoAportePorMes[mesDetalheDiario] ?? diaDoAporte ?? 5;
         const participantesDoMes = pessoas.map(p => ({
           id: p.id,

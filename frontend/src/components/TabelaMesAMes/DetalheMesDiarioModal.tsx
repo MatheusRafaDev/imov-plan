@@ -106,6 +106,10 @@ export function DetalheMesDiarioModal({
 
   const itemHoje = isMesAtual ? resultado.dias.find((dia) => dia.dia === hoje.dia) : undefined;
   const diaReferenciaSaldo = itemHoje ?? resultado.dias[resultado.dias.length - 1];
+  const diasAteReferencia = useMemo(() => {
+    if (!diaReferenciaSaldo) return resultado.dias;
+    return resultado.dias.filter((dia) => dia.dia <= diaReferenciaSaldo.dia);
+  }, [resultado.dias, diaReferenciaSaldo]);
   const diasVisiveis = useMemo(() => {
     if (!somenteMovimento) return resultado.dias;
     const activeKey = pessoaAtiva?.id;
@@ -131,11 +135,11 @@ export function DetalheMesDiarioModal({
           : pessoas.length > 0
             ? resultado.saldoInicialMes / pessoas.length
             : 0;
-      const totalAportesPessoa = resultado.dias.reduce(
+      const totalAportesPessoa = diasAteReferencia.reduce(
         (acc, d) => acc + Number(d.aportePorPessoa?.[key] ?? 0),
         0
       );
-      const totalRendimentoPessoa = resultado.dias.reduce(
+      const totalRendimentoPessoa = diasAteReferencia.reduce(
         (acc, d) => acc + Number(d.rendimentoPorPessoa?.[key] ?? 0),
         0
       );
@@ -152,21 +156,30 @@ export function DetalheMesDiarioModal({
         saldoFinal: saldoFinalPessoa,
       };
     });
-  }, [pessoas, saldosIniciaisPorPessoa, resultado, diaReferenciaSaldo]);
+  }, [pessoas, saldosIniciaisPorPessoa, resultado, diasAteReferencia, diaReferenciaSaldo]);
 
   const resumoPessoaAtiva = pessoaAtiva
     ? resumosPorPessoa.find((r) => r.id === pessoaAtiva.id) ?? null
     : null;
 
+  const totalAportesGeralAteReferencia = useMemo(
+    () => diasAteReferencia.reduce((acc, d) => acc + Number(d.totalAportesDoDia || 0), 0),
+    [diasAteReferencia]
+  );
+  const totalRendimentoGeralAteReferencia = useMemo(
+    () => diasAteReferencia.reduce((acc, d) => acc + Number(d.rendimentoDoDia || 0), 0),
+    [diasAteReferencia]
+  );
+
   const totalRendimentoVisivel = resumoPessoaAtiva
     ? resumoPessoaAtiva.totalRendimento
-    : resultado.totalRendimentoMes;
+    : totalRendimentoGeralAteReferencia;
   const saldoInicialVisivel = resumoPessoaAtiva
     ? resumoPessoaAtiva.saldoInicial
     : resultado.saldoInicialMes;
   const totalAportesVisivel = resumoPessoaAtiva
     ? resumoPessoaAtiva.totalAportes
-    : resultado.totalAportesMes;
+    : totalAportesGeralAteReferencia;
   const saldoPrincipal = resumoPessoaAtiva
     ? resumoPessoaAtiva.saldoFinal
     : (itemHoje?.saldoFinal ?? resultado.saldoFinalMes);
@@ -233,8 +246,8 @@ export function DetalheMesDiarioModal({
 
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
             <Resumo label="Saldo no início" valor={brl(saldoInicialVisivel)} icone={<Target className="h-3.5 w-3.5" />} />
-            <Resumo label="Aportes no mês" valor={formatarComSinal(totalAportesVisivel)} destaque={totalAportesVisivel < 0 ? "text-destructive" : "text-accent"} />
-            <Resumo label="Rendimento" valor={totalRendimentoVisivel > 0 ? `+${brl(totalRendimentoVisivel)}` : brl(0)} destaque="text-success" />
+            <Resumo label={itemHoje ? "Aportes até hoje" : "Aportes no mês"} valor={formatarComSinal(totalAportesVisivel)} destaque={totalAportesVisivel < 0 ? "text-destructive" : "text-accent"} />
+            <Resumo label={itemHoje ? "Rendimento até hoje" : "Rendimento"} valor={totalRendimentoVisivel > 0 ? `+${brl(totalRendimentoVisivel)}` : brl(0)} destaque="text-success" />
             <Resumo label={itemHoje ? "Saldo hoje" : "Saldo no fim"} valor={brl(saldoPrincipal)} destaque="text-foreground" icone={<TrendingUp className="h-3.5 w-3.5" />} />
           </div>
 

@@ -135,8 +135,16 @@ describe("calcularSaldoAtual", () => {
     expect(depois.saldoTotal).toBe(11080);
   });
 
-  it("prevalece o último mês concluído", () => {
-    const resultado = calcularSaldoAtual({
+  it("mantem saldo diario de hoje quando apenas o mes civil atual foi marcado como concluido", () => {
+    const semConcluir = calcularSaldoAtual({
+      result: createResult(),
+      pessoas,
+      extras: [],
+      tipoInvestimento: "cdb_100",
+      mesesConcluidos: [],
+      hoje: { ano: 2026, mes: 5, dia: 15 },
+    });
+    const comMesAtualConcluido = calcularSaldoAtual({
       result: createResult(),
       pessoas,
       extras: [],
@@ -145,8 +153,44 @@ describe("calcularSaldoAtual", () => {
       hoje: { ano: 2026, mes: 5, dia: 15 },
     });
 
-    expect(resultado.saldoTotal).toBe(11080);
-    expect(resultado.saldoPorPessoa.p1).toBe(11080);
+    expect(comMesAtualConcluido.saldoTotal).toBeCloseTo(semConcluir.saldoTotal, 6);
+    expect(comMesAtualConcluido.saldoPorPessoa.p1).toBeCloseTo(semConcluir.saldoPorPessoa.p1, 6);
+  });
+
+  it("prevalece o ultimo mes concluido quando o usuario concluiu alem do mes atual", () => {
+    const base = createResult();
+    base.detalhesMensais!.push({
+      mes: 2,
+      dataReferencia: "2026-06-01",
+      aporteMensal: 1000,
+      aportesExtras: 0,
+      rendimentoBruto: 120,
+      imposto: 20,
+      rendimentoLiquido: 100,
+      totalAcumulado: 12180,
+      participantes: [
+        {
+          participanteId: "p1",
+          nome: "Ana",
+          aporteMensal: 1000,
+          aportesExtras: 0,
+          rendimentoLiquido: 100,
+          saldo: 12180,
+        },
+      ],
+    });
+
+    const resultado = calcularSaldoAtual({
+      result: base,
+      pessoas,
+      extras: [],
+      tipoInvestimento: "cdb_100",
+      mesesConcluidos: [1, 2],
+      hoje: { ano: 2026, mes: 5, dia: 15 },
+    });
+
+    expect(resultado.saldoTotal).toBe(12180);
+    expect(resultado.saldoPorPessoa.p1).toBe(12180);
   });
 });
 
