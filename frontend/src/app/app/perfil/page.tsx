@@ -134,11 +134,11 @@ export default function PerfilPage() {
       const result = await forgotPassword(email);
       if (result.success) {
         setResetEmailSent(true);
-        toast.success("Link de redefinicao enviado! Verifique seu e-mail.");
+        toast.success("Link de redefinição enviado! Verifique seu e-mail.");
       } else if (result.provider === "google") {
-        toast.error("Esta conta usa autenticacao pelo Google. Nao e possivel definir senha aqui.");
+        toast.error("Esta conta usa autenticação pelo Google. Não é possível definir senha aqui.");
       } else {
-        toast.error(result.error || "Nao foi possivel enviar o e-mail. Tente novamente.");
+        toast.error(result.error || "Não foi possível enviar o e-mail. Tente novamente.");
       }
     } finally {
       setSendingResetEmail(false);
@@ -193,32 +193,45 @@ export default function PerfilPage() {
   if (!user) return null;
 
   return (
-    <div className="max-w-4xl mx-auto space-y-8 animate-fade-in-up pb-12">
-      {/* Cabecalho */}
-      <div className="flex flex-col sm:flex-row items-center sm:items-start justify-between gap-4">
-        <div className="flex flex-col sm:flex-row items-center sm:items-start gap-4 sm:gap-6 text-center sm:text-left">
-          <div className="h-20 w-20 rounded-2xl bg-gradient-warm shadow-glow flex items-center justify-center shrink-0">
-            <span className="font-display text-2xl font-medium text-white">
+    <div className="max-w-4xl mx-auto space-y-6 animate-fade-in-up pb-12">
+      {/* Cabeçalho */}
+      <div className="flex flex-col sm:flex-row items-center sm:items-center justify-between gap-4 rounded-2xl border border-border/60 bg-card/80 p-5 shadow-soft">
+        <div className="flex flex-col sm:flex-row items-center gap-4 text-center sm:text-left min-w-0">
+          <div className="h-16 w-16 rounded-2xl bg-gradient-warm shadow-glow flex items-center justify-center shrink-0">
+            <span className="font-display text-xl font-medium text-white">
               {getInitials(name || "U")}
             </span>
           </div>
-          <div>
-            <p className="text-xs uppercase tracking-widest text-accent font-medium mb-1 flex items-center justify-center sm:justify-start gap-1.5">
+          <div className="min-w-0">
+            <p className="text-[11px] uppercase tracking-widest text-accent font-medium mb-0.5 flex items-center justify-center sm:justify-start gap-1.5">
               <ShieldCheck className="h-3.5 w-3.5" /> Meu Perfil
             </p>
-            <h1 className="font-display text-2xl sm:text-3xl font-normal text-foreground">{name || "Usuario"}</h1>
-            <p className="text-sm text-muted-foreground mt-0.5">{email}</p>
+            <h1 className="font-display text-2xl sm:text-3xl font-normal text-foreground truncate">{name || "Usuário"}</h1>
+            <p className="text-sm text-muted-foreground truncate">{email}</p>
           </div>
         </div>
 
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={() => void logout()}
+          className="shrink-0 border-border/70 hover:bg-destructive/10 hover:text-destructive hover:border-destructive/30 font-medium gap-2 transition-all"
+        >
+          <LogOut className="h-4 w-4" />
+          <span>Sair da conta</span>
+        </Button>
       </div>
 
-      <div className="grid md:grid-cols-2 gap-6 items-start">
-        {/* Lado Esquerdo - Informacoes Basicas */}
-        <Card className="p-6 border-border/60 shadow-soft">
-          <h2 className="text-lg font-display text-foreground mb-4">Informacoes Pessoais</h2>
+      {/* Grid 2x2 equilibrado */}
+      <div className="grid md:grid-cols-2 gap-5 items-stretch">
+        {/* Informações Pessoais */}
+        <Card className="p-5 sm:p-6 border-border/60 shadow-soft flex flex-col">
+          <h2 className="text-base font-display text-foreground flex items-center gap-2 mb-4">
+            <User className="h-4 w-4 text-accent" /> Informações Pessoais
+          </h2>
 
-          <div className="space-y-4">
+          <div className="space-y-3.5 flex-1">
             <div className="space-y-1.5">
               <Label htmlFor="profile-name" className="text-xs text-muted-foreground flex items-center gap-1.5">
                 <User className="h-3.5 w-3.5" /> Nome completo
@@ -234,7 +247,7 @@ export default function PerfilPage() {
 
             <div className="space-y-1.5">
               <Label htmlFor="profile-email" className="text-xs text-muted-foreground flex items-center gap-1.5">
-                <Mail className="h-3.5 w-3.5" /> Endereco de email
+                <Mail className="h-3.5 w-3.5" /> Endereço de e-mail
               </Label>
               <Input
                 id="profile-email"
@@ -256,165 +269,142 @@ export default function PerfilPage() {
                 />
               </div>
             </div>
-
-            <Button
-              onClick={handleSave}
-              disabled={saving || !name}
-              className="w-full bg-gradient-warm text-accent-foreground mt-2 shadow-sm hover:opacity-95"
-            >
-              {saving ? <Loader2 className="h-4 w-4 animate-spin-smooth mr-2" /> : <Save className="h-4 w-4 mr-2" />}
-              {saving ? "Salvando..." : "Salvar Alteracoes"}
-            </Button>
           </div>
+
+          <Button
+            onClick={handleSave}
+            disabled={saving || !name}
+            className="w-full bg-gradient-warm text-accent-foreground mt-5 shadow-sm hover:opacity-95"
+          >
+            {saving ? <Loader2 className="h-4 w-4 animate-spin-smooth mr-2" /> : <Save className="h-4 w-4 mr-2" />}
+            {saving ? "Salvando..." : "Salvar Alterações"}
+          </Button>
         </Card>
 
-        {/* Lado Direito */}
-        <div className="space-y-6">
-          {/* Card de Seguranca e Senha — fluxo via email */}
-          <Card className="p-6 border-border/60 shadow-soft space-y-4">
-            <h2 className="text-base font-display text-foreground flex items-center gap-2">
-              <KeyRound className="h-4 w-4 text-accent" /> Seguranca e Senha
-            </h2>
+        {/* Segurança e Senha */}
+        <Card className="p-5 sm:p-6 border-border/60 shadow-soft flex flex-col">
+          <h2 className="text-base font-display text-foreground flex items-center gap-2 mb-4">
+            <KeyRound className="h-4 w-4 text-accent" /> Segurança e Senha
+          </h2>
 
-            {resetEmailSent ? (
-              /* Estado de sucesso — mesmo padrao da tela forgot-password */
-              <div className="space-y-3 text-center animate-fade-in py-2">
-                <div className="mx-auto h-12 w-12 rounded-full bg-accent/10 grid place-items-center">
-                  <MailCheck className="h-6 w-6 text-accent" />
-                </div>
-                <p className="text-sm font-medium">Verifique seu e-mail</p>
-                <p className="text-xs text-muted-foreground leading-relaxed">
-                  Enviamos um link de redefinicao para <strong>{email}</strong>. Confira sua caixa
-                  de entrada (e a pasta de spam). O link e valido por <strong>30 minutos</strong>.
-                </p>
-                <button
-                  type="button"
-                  onClick={() => setResetEmailSent(false)}
-                  className="text-xs text-muted-foreground hover:text-foreground transition-colors underline underline-offset-4 mt-1"
-                >
-                  Reenviar link
-                </button>
+          {resetEmailSent ? (
+            <div className="flex-1 flex flex-col items-center justify-center space-y-3 text-center animate-fade-in py-2">
+              <div className="h-12 w-12 rounded-full bg-accent/10 grid place-items-center">
+                <MailCheck className="h-6 w-6 text-accent" />
               </div>
-            ) : (
-              /* Estado inicial — instrucao + botao */
-              <div className="space-y-4">
-                <p className="text-sm text-muted-foreground leading-relaxed">
-                  Para sua seguranca, enviaremos um link por e-mail para voce criar ou redefinir sua senha.
-                  Depois disso, voce podera acessar sua conta pelo Google ou por e-mail e senha.
+              <p className="text-sm font-medium">Verifique seu e-mail</p>
+              <p className="text-xs text-muted-foreground leading-relaxed">
+                Enviamos um link de redefinição para <strong>{email}</strong>. Confira sua caixa
+                de entrada (e a pasta de spam). O link é válido por <strong>30 minutos</strong>.
+              </p>
+              <button
+                type="button"
+                onClick={() => setResetEmailSent(false)}
+                className="text-xs text-muted-foreground hover:text-foreground transition-colors underline underline-offset-4 mt-1"
+              >
+                Reenviar link
+              </button>
+            </div>
+          ) : (
+            <div className="flex-1 flex flex-col">
+              <div className="space-y-3.5 flex-1">
+                <p className="text-xs text-muted-foreground leading-relaxed">
+                  Enviaremos um link por e-mail para você criar ou redefinir sua senha com segurança.
+                  Depois disso, poderá entrar tanto pelo Google quanto por e-mail e senha.
                 </p>
 
                 <div className="rounded-lg bg-accent/5 border border-accent/20 p-3 text-xs text-muted-foreground space-y-1">
                   <p className="font-medium text-foreground text-xs">Como funciona:</p>
                   <ol className="list-decimal list-inside space-y-0.5 pl-1">
-                    <li>Clique no botao abaixo</li>
-                    <li>Acesse o link enviado para <span className="text-foreground font-medium">{email}</span></li>
-                    <li>Escolha uma nova senha com pelo menos 8 caracteres</li>
+                    <li>Clique no botão abaixo</li>
+                    <li>Acesse o link enviado para <span className="text-foreground font-medium break-all">{email}</span></li>
+                    <li>Escolha uma nova senha (mínimo 8 caracteres)</li>
                   </ol>
                 </div>
-
-                <Button
-                  id="perfil-enviar-link-senha"
-                  className="w-full bg-gradient-warm text-accent-foreground hover:opacity-95"
-                  onClick={handleSendResetLink}
-                  disabled={sendingResetEmail}
-                >
-                  {sendingResetEmail ? (
-                    <><Loader2 className="h-4 w-4 mr-2 animate-spin-smooth" />Enviando...</>
-                  ) : (
-                    <><Mail className="h-4 w-4 mr-2" />Enviar link de redefinicao<ArrowRight className="h-4 w-4 ml-2" /></>
-                  )}
-                </Button>
               </div>
-            )}
-          </Card>
 
-          {/* Exportar Planilhas e Dados */}
-          <Card className="border-border/60 bg-white dark:bg-card p-6 shadow-soft flex flex-col justify-between gap-3">
-            <div>
-              <h3 className="text-sm font-semibold text-foreground flex items-center gap-2 mb-1">
-                <Download className="h-4 w-4 text-accent" /> Exportar Planilhas e Dados
-              </h3>
-              <p className="text-xs text-muted-foreground">
-                Baixe a planilha do plano ativo (Excel ou CSV) ou uma cópia em JSON com todos os dados da conta.
-              </p>
-              {nomePlanoAtivo && (
-                <p className="mt-1.5 text-[11px] font-medium text-foreground/80">
-                  Plano ativo: <span className="text-accent">{nomePlanoAtivo}</span>
-                </p>
-              )}
-            </div>
-
-            <div className="space-y-2">
-              <ExportPlanDropdown
-                objetivo={planLogic.objetivo}
-                pessoas={planLogic.pessoas}
-                backendData={planLogic.backendData}
-                cenario={planLogic.cenario}
-                aportesExtras={planLogic.aportesExtras}
-                label="Baixar planilha (Excel / CSV)"
-                size="default"
-                align="left"
-                className="w-full justify-center"
-              />
-              {!hasSimulacaoParaExportar && !planLogic.isDraftLoading && !planLogic.calculating && (
-                <p className="text-[11px] text-muted-foreground leading-snug">
-                  Calcule um plano na etapa de Planejamento ou Resultado para liberar a exportação em planilha.
-                </p>
-              )}
               <Button
-                type="button"
-                variant="outline"
-                onClick={() => void handleExportarDados()}
-                disabled={isExporting}
-                className="w-full border-border/70 hover:bg-secondary/60 font-medium shadow-sm gap-2 transition-all"
+                id="perfil-enviar-link-senha"
+                className="w-full bg-gradient-warm text-accent-foreground mt-5 hover:opacity-95"
+                onClick={handleSendResetLink}
+                disabled={sendingResetEmail}
               >
-                <Download className={`h-4 w-4 ${isExporting ? "animate-pulse" : ""}`} />
-                <span>{isExporting ? "Exportando..." : "Exportar backup (JSON)"}</span>
+                {sendingResetEmail ? (
+                  <><Loader2 className="h-4 w-4 mr-2 animate-spin-smooth" />Enviando...</>
+                ) : (
+                  <><Mail className="h-4 w-4 mr-2" />Enviar link de redefinição<ArrowRight className="h-4 w-4 ml-2" /></>
+                )}
               </Button>
             </div>
-          </Card>
+          )}
+        </Card>
 
-          {/* Sessão / Sair da Conta */}
-          <Card className="border-border/60 bg-white dark:bg-card p-6 shadow-soft flex flex-col justify-between">
-            <div className="mb-4">
-              <h3 className="text-sm font-semibold text-foreground flex items-center gap-2 mb-1">
-                <LogOut className="h-4 w-4 text-muted-foreground" /> Sessão
-              </h3>
-              <p className="text-xs text-muted-foreground">
-                Desconecte sua conta com segurança neste dispositivo.
+        {/* Exportar Planilhas e Dados */}
+        <Card className="p-5 sm:p-6 border-border/60 shadow-soft flex flex-col">
+          <div className="flex-1 space-y-2 mb-5">
+            <h2 className="text-base font-display text-foreground flex items-center gap-2">
+              <Download className="h-4 w-4 text-accent" /> Exportar Planilhas e Dados
+            </h2>
+            <p className="text-xs text-muted-foreground leading-relaxed">
+              Baixe a planilha do plano ativo (Excel ou CSV) ou uma cópia em JSON com todos os dados da conta.
+            </p>
+            {nomePlanoAtivo && (
+              <p className="inline-flex items-center gap-1.5 rounded-full bg-accent/10 border border-accent/20 px-2.5 py-0.5 text-[11px] font-medium text-accent">
+                Plano ativo: {nomePlanoAtivo}
               </p>
-            </div>
+            )}
+            {!hasSimulacaoParaExportar && !planLogic.isDraftLoading && !planLogic.calculating && (
+              <p className="text-[11px] text-muted-foreground leading-snug pt-0.5">
+                Calcule um plano na etapa de Planejamento ou Resultado para liberar a planilha.
+              </p>
+            )}
+          </div>
+
+          <div className="space-y-2.5">
+            <ExportPlanDropdown
+              objetivo={planLogic.objetivo}
+              pessoas={planLogic.pessoas}
+              backendData={planLogic.backendData}
+              cenario={planLogic.cenario}
+              aportesExtras={planLogic.aportesExtras}
+              label="Baixar planilha (Excel / CSV)"
+              size="default"
+              align="left"
+              className="w-full justify-center"
+            />
             <Button
               type="button"
               variant="outline"
-              onClick={() => void logout()}
-              className="w-full border-border/70 hover:bg-destructive/10 hover:text-destructive hover:border-destructive/30 font-medium shadow-sm gap-2 transition-all"
+              onClick={() => void handleExportarDados()}
+              disabled={isExporting}
+              className="w-full border-border/70 hover:bg-secondary/60 font-medium shadow-sm gap-2 transition-all"
             >
-              <LogOut className="h-4 w-4" />
-              <span>Sair da conta</span>
+              <Download className={`h-4 w-4 ${isExporting ? "animate-pulse" : ""}`} />
+              <span>{isExporting ? "Exportando..." : "Exportar backup (JSON)"}</span>
             </Button>
-          </Card>
+          </div>
+        </Card>
 
+        {/* Zona de Risco */}
+        <Card className="p-5 sm:p-6 border-destructive/25 bg-destructive/5 shadow-soft flex flex-col">
+          <div className="flex-1 space-y-2 mb-5">
+            <h2 className="text-base font-display text-destructive flex items-center gap-2">
+              <Trash2 className="h-4 w-4" /> Zona de Risco
+            </h2>
+            <p className="text-xs text-destructive/80 leading-relaxed">
+              A exclusão da conta é permanente e apagará todos os seus planejamentos e históricos salvos no ImovPlan.
+            </p>
+          </div>
 
-          {/* Zona de Risco */}
-          <Card className="border-destructive/20 bg-destructive/5 p-6 shadow-sm flex flex-col justify-between">
-            <div className="mb-4">
-              <h3 className="text-sm font-semibold text-destructive flex items-center gap-2 mb-1">
-                <Trash2 className="h-4 w-4" /> Zona de Risco
-              </h3>
-              <p className="text-xs text-destructive/80">
-                A exclusao da conta e permanente e apagara todos os seus planejamentos salvos no ImovPlan.
-              </p>
-            </div>
-            <Button
-              variant="destructive"
-              className="w-full shadow-sm"
-              onClick={() => setShowDeleteModal(true)}
-            >
-              Excluir Minha Conta
-            </Button>
-          </Card>
-        </div>
+          <Button
+            variant="destructive"
+            className="w-full shadow-sm"
+            onClick={() => setShowDeleteModal(true)}
+          >
+            <Trash2 className="h-4 w-4 mr-2" />
+            Excluir Minha Conta
+          </Button>
+        </Card>
       </div>
 
       {/* Modal de exclusao */}
